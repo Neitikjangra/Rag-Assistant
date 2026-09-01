@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+*.pyc
+
+# Environment
+.env
+
+# App runtime state (persisted index / uploaded files -- regenerate via ingestion)
+app/store/*.faiss
+app/store/*.pkl
+app/store/*.json
+data/uploads/*
+
+# Test / tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

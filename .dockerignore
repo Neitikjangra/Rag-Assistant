@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+tests/
+app/store/*.faiss
+app/store/*.pkl
+app/store/*.json
+data/uploads/*
+README.md
+ARCHITECTURE.md
