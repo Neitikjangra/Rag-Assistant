@@ -177,11 +177,14 @@ export interface TestSuiteSummary {
   results: TestCaseResult[];
 }
 
-export interface EvaluationReport {
+export interface CoreEvaluationReport {
   generated_at: string;
   embedding_backend: string;
   reranker_backend: string;
   retrieval: RetrievalMetrics;
-  backends: BackendBenchmarkResult[];
   tests: TestSuiteSummary;
+}
+
+export interface EvaluationReport extends CoreEvaluationReport {
+  backends: BackendBenchmarkResult[];
 }

@@ -158,6 +158,7 @@ class GeminiLLM implements LLMClient {
       model: this.model,
       input: userPrompt,
       system_instruction: systemPrompt,
+      generation_config: { thinking_level: 'low' },
       store: false,
     });
     return interaction.output_text || '';
@@ -171,6 +172,7 @@ class GeminiLLM implements LLMClient {
       model: this.model,
       input: userPrompt,
       system_instruction: systemPrompt,
+      generation_config: { thinking_level: 'low' },
       stream: true,
       store: false,
     });

@@ -3,7 +3,11 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { getSettings } from './config.ts';
-import { runFullEvaluation } from './evaluation/benchmark.ts';
+import {
+  runCoreEvaluation,
+  runFullEvaluation,
+  runSingleBackendEvaluation,
+} from './evaluation/benchmark.ts';
 import { checkGroundedness } from './generation/groundedness.ts';
 import {
   buildUserPrompt,
@@ -80,6 +84,38 @@ export function createApiApp() {
 
   api.get('/backends', (_req: Request, res: Response) => {
     res.json({ backends: service.getSupportedBackends() });
+  });
+
+  api.post('/evaluate/core', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const report = await runCoreEvaluation(settings);
+      res.json(report);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  api.post('/evaluate/backend', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const rawBackend = String(req.body?.backend_id || '').trim();
+      if (!(SUPPORTED_BACKENDS as readonly string[]).includes(rawBackend)) {
+        res.status(422).json({
+          detail: `Unsupported backend_id '${rawBackend}'. Expected one of: ${SUPPORTED_BACKENDS.join(', ')}`,
+          error_type: 'validation_error',
+        });
+        return;
+      }
+      const probeCount =
+        typeof req.body?.probe_count === 'number' ? req.body.probe_count : undefined;
+      const result = await runSingleBackendEvaluation(
+        settings,
+        rawBackend as SupportedBackendId,
+        { probeCount },
+      );
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
   });
 
   api.post('/evaluate', async (req: Request, res: Response, next: NextFunction) => {

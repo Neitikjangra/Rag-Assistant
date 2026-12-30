@@ -1,28 +1,78 @@
 import { useState } from 'react';
-import { CheckCircle2, Play, XCircle, MinusCircle, RefreshCw } from 'lucide-react';
-import { runEvaluation } from '../api';
-import type { EvaluationReport } from '../types';
+import { CheckCircle2, MinusCircle, Play, RefreshCw, XCircle } from 'lucide-react';
+import { runBackendEvaluation, runCoreEvaluation } from '../api';
+import type {
+  BackendBenchmarkResult,
+  CoreEvaluationReport,
+  SupportedBackendId,
+} from '../types';
+
+const BACKEND_IDS: SupportedBackendId[] = ['extractive', 'gemini', 'groq'];
 
 function pct(val: number): string {
   return `${(val * 100).toFixed(1)}%`;
 }
 
 export default function BenchmarksView() {
-  const [report, setReport] = useState<EvaluationReport | null>(null);
+  const [coreReport, setCoreReport] = useState<CoreEvaluationReport | null>(null);
+  const [backendResults, setBackendResults] = useState<
+    Partial<Record<SupportedBackendId, BackendBenchmarkResult>>
+  >({});
+  const [backendLoading, setBackendLoading] = useState<
+    Partial<Record<SupportedBackendId, boolean>>
+  >({});
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleRun = async () => {
     setRunning(true);
     setError(null);
+    setBackendResults({});
+    setBackendLoading({ extractive: true, gemini: true, groq: true });
+
     try {
-      const data = await runEvaluation(true);
-      setReport(data);
+      // Phase 1: Fast local retrieval Recall@K + unit tests (<100ms)
+      const core = await runCoreEvaluation();
+      setCoreReport(core);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
+      setBackendLoading({});
       setRunning(false);
+      return;
     }
+
+    // Phase 2: Probe each LLM backend independently so one slow/failing API
+    // never blocks or triggers a serverless function timeout.
+    await Promise.all(
+      BACKEND_IDS.map(async (id) => {
+        try {
+          const result = await runBackendEvaluation(id);
+          setBackendResults((prev) => ({ ...prev, [id]: result }));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setBackendResults((prev) => ({
+            ...prev,
+            [id]: {
+              backend_id: id,
+              model_name: id,
+              configured: true,
+              status: 'error',
+              avg_latency_ms: null,
+              min_latency_ms: null,
+              max_latency_ms: null,
+              avg_groundedness: null,
+              grounded_rate: null,
+              error: msg,
+              samples: [],
+            },
+          }));
+        } finally {
+          setBackendLoading((prev) => ({ ...prev, [id]: false }));
+        }
+      }),
+    );
+
+    setRunning(false);
   };
 
   return (
@@ -40,7 +90,7 @@ export default function BenchmarksView() {
             <code className="font-mono-dm text-xs">benefits.txt</code>,{' '}
             <code className="font-mono-dm text-xs">policies.md</code>,{' '}
             <code className="font-mono-dm text-xs">onboarding.pdf</code>) without affecting your
-            live uploaded documents.
+            live uploaded documents. Each backend is tested separately to avoid serverless timeouts.
           </p>
         </div>
         <button
@@ -57,7 +107,7 @@ export default function BenchmarksView() {
           ) : (
             <>
               <Play className="h-4 w-4" />
-              {report ? 'Re-run evaluation' : 'Run evaluation'}
+              {coreReport ? 'Re-run evaluation' : 'Run evaluation'}
             </>
           )}
         </button>
@@ -69,7 +119,7 @@ export default function BenchmarksView() {
         </div>
       )}
 
-      {!report && !running && (
+      {!coreReport && !running && (
         <div className="rounded-[14px] border border-dashed border-[#dfe5df] bg-[#fffdf8]/70 p-10 text-center text-sm text-[#64747a]">
           Click <strong>Run evaluation</strong> to measure live Retrieval Recall@1/@2/@3, MRR,
           retrieval and backend response latency, and the core unit test suite across all supported
@@ -77,7 +127,7 @@ export default function BenchmarksView() {
         </div>
       )}
 
-      {report && (
+      {coreReport && (
         <>
           {/* Retrieval Recall@K Summary */}
           <section className="space-y-3">
@@ -86,20 +136,44 @@ export default function BenchmarksView() {
                 Retrieval Recall@K &amp; Latency
               </h3>
               <span className="font-mono-dm text-[11px] text-[#64747a]">
-                {report.retrieval.num_queries} queries · {report.retrieval.num_documents} docs ·{' '}
-                {report.retrieval.num_chunks} chunks · {report.embedding_backend} +{' '}
-                {report.reranker_backend}
+                {coreReport.retrieval.num_queries} queries · {coreReport.retrieval.num_documents}{' '}
+                docs · {coreReport.retrieval.num_chunks} chunks · {coreReport.embedding_backend} +{' '}
+                {coreReport.reranker_backend}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                ['Recall@1 (Reranked)', pct(report.retrieval.reranked_recall_at_1), `raw ${pct(report.retrieval.raw_recall_at_1)}`],
-                ['Recall@2 (Reranked)', pct(report.retrieval.reranked_recall_at_2), `raw ${pct(report.retrieval.raw_recall_at_2)}`],
-                ['Recall@3 (Reranked)', pct(report.retrieval.reranked_recall_at_3), `raw ${pct(report.retrieval.raw_recall_at_3)}`],
-                ['MRR (Reranked)', report.retrieval.reranked_mrr.toFixed(3), `raw ${report.retrieval.raw_mrr.toFixed(3)}`],
-                ['Avg Retrieval', `${report.retrieval.avg_retrieval_latency_ms} ms`, 'query -> rerank'],
-                ['P95 Retrieval', `${report.retrieval.p95_retrieval_latency_ms} ms`, 'query -> rerank'],
+                [
+                  'Recall@1 (Reranked)',
+                  pct(coreReport.retrieval.reranked_recall_at_1),
+                  `raw ${pct(coreReport.retrieval.raw_recall_at_1)}`,
+                ],
+                [
+                  'Recall@2 (Reranked)',
+                  pct(coreReport.retrieval.reranked_recall_at_2),
+                  `raw ${pct(coreReport.retrieval.raw_recall_at_2)}`,
+                ],
+                [
+                  'Recall@3 (Reranked)',
+                  pct(coreReport.retrieval.reranked_recall_at_3),
+                  `raw ${pct(coreReport.retrieval.raw_recall_at_3)}`,
+                ],
+                [
+                  'MRR (Reranked)',
+                  coreReport.retrieval.reranked_mrr.toFixed(3),
+                  `raw ${coreReport.retrieval.raw_mrr.toFixed(3)}`,
+                ],
+                [
+                  'Avg Retrieval',
+                  `${coreReport.retrieval.avg_retrieval_latency_ms} ms`,
+                  'query -> rerank',
+                ],
+                [
+                  'P95 Retrieval',
+                  `${coreReport.retrieval.p95_retrieval_latency_ms} ms`,
+                  'query -> rerank',
+                ],
               ].map(([label, value, sub]) => (
                 <div
                   key={label}
@@ -127,7 +201,7 @@ export default function BenchmarksView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dfe5df]/70 text-[#17232b]">
-                  {report.retrieval.per_query.map((q) => (
+                  {coreReport.retrieval.per_query.map((q) => (
                     <tr key={q.id}>
                       <td className="px-3.5 py-2.5 font-medium">{q.question}</td>
                       <td className="px-3.5 py-2.5 font-mono-dm text-[11px] text-[#64747a]">
@@ -166,77 +240,96 @@ export default function BenchmarksView() {
               Supported LLM Backends
             </h3>
             <div className="grid gap-3 md:grid-cols-3">
-              {report.backends.map((b) => (
-                <div
-                  key={b.backend_id}
-                  className="flex flex-col rounded-[12px] border border-[#dfe5df] bg-[#fffdf8] p-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono-dm text-[11px] uppercase tracking-wider text-[#64747a]">
-                        {b.backend_id}
+              {BACKEND_IDS.map((id) => {
+                const b = backendResults[id];
+                const loading = Boolean(backendLoading[id]);
+
+                return (
+                  <div
+                    key={id}
+                    className="flex flex-col rounded-[12px] border border-[#dfe5df] bg-[#fffdf8] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono-dm text-[11px] uppercase tracking-wider text-[#64747a]">
+                          {id}
+                        </div>
+                        <div className="mt-0.5 break-all text-sm font-bold text-[#17232b]">
+                          {b?.model_name || (loading ? 'Testing...' : id)}
+                        </div>
                       </div>
-                      <div className="mt-0.5 break-all text-sm font-bold text-[#17232b]">
-                        {b.model_name}
-                      </div>
+                      {loading ? (
+                        <RefreshCw className="h-5 w-5 shrink-0 animate-spin text-[#126b68]" />
+                      ) : b?.status === 'passed' ? (
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803d]" />
+                      ) : b?.status === 'error' ? (
+                        <XCircle className="h-5 w-5 shrink-0 text-[#dc2626]" />
+                      ) : (
+                        <MinusCircle className="h-5 w-5 shrink-0 text-[#94a3a8]" />
+                      )}
                     </div>
-                    {b.status === 'passed' ? (
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803d]" />
-                    ) : b.status === 'error' ? (
-                      <XCircle className="h-5 w-5 shrink-0 text-[#dc2626]" />
-                    ) : (
-                      <MinusCircle className="h-5 w-5 shrink-0 text-[#94a3a8]" />
+
+                    {loading && (
+                      <div className="mt-3 text-xs text-[#64747a]">
+                        Running live probe query...
+                      </div>
+                    )}
+
+                    {b && !loading && (
+                      <>
+                        <div className="mt-3 space-y-1 font-mono-dm text-xs text-[#17232b]">
+                          <div className="flex justify-between">
+                            <span className="text-[#64747a]">Status</span>
+                            <span
+                              className={
+                                b.status === 'passed'
+                                  ? 'text-[#15803d]'
+                                  : b.status === 'error'
+                                    ? 'text-[#dc2626]'
+                                    : 'text-[#64747a]'
+                              }
+                            >
+                              {b.status.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#64747a]">Avg latency</span>
+                            <span>
+                              {b.avg_latency_ms !== null ? `${b.avg_latency_ms} ms` : '—'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#64747a]">Range</span>
+                            <span>
+                              {b.min_latency_ms !== null && b.max_latency_ms !== null
+                                ? `${b.min_latency_ms}–${b.max_latency_ms} ms`
+                                : '—'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-[#64747a]">Avg groundedness</span>
+                            <span>
+                              {b.avg_groundedness !== null ? pct(b.avg_groundedness) : '—'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {b.error && (
+                          <div className="mt-3 break-words rounded-lg border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-700">
+                            {b.error}
+                          </div>
+                        )}
+
+                        {b.status === 'not_configured' && (
+                          <div className="mt-3 text-[11px] text-[#64747a]">
+                            API key not set in environment variables.
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
-
-                  <div className="mt-3 space-y-1 font-mono-dm text-xs text-[#17232b]">
-                    <div className="flex justify-between">
-                      <span className="text-[#64747a]">Status</span>
-                      <span
-                        className={
-                          b.status === 'passed'
-                            ? 'text-[#15803d]'
-                            : b.status === 'error'
-                              ? 'text-[#dc2626]'
-                              : 'text-[#64747a]'
-                        }
-                      >
-                        {b.status.replace('_', ' ')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#64747a]">Avg latency</span>
-                      <span>{b.avg_latency_ms !== null ? `${b.avg_latency_ms} ms` : '—'}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#64747a]">Range</span>
-                      <span>
-                        {b.min_latency_ms !== null && b.max_latency_ms !== null
-                          ? `${b.min_latency_ms}–${b.max_latency_ms} ms`
-                          : '—'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#64747a]">Avg groundedness</span>
-                      <span>
-                        {b.avg_groundedness !== null ? pct(b.avg_groundedness) : '—'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {b.error && (
-                    <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-700 break-words">
-                      {b.error}
-                    </div>
-                  )}
-
-                  {b.status === 'not_configured' && (
-                    <div className="mt-3 text-[11px] text-[#64747a]">
-                      API key not set in Settings &gt; Secrets.
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -247,7 +340,8 @@ export default function BenchmarksView() {
                 Unit &amp; Pipeline Test Results
               </h3>
               <span className="font-mono-dm text-[11px] text-[#126b68]">
-                {report.tests.passed}/{report.tests.total} passed · {report.tests.duration_ms} ms
+                {coreReport.tests.passed}/{coreReport.tests.total} passed ·{' '}
+                {coreReport.tests.duration_ms} ms
               </span>
             </div>
 
@@ -262,7 +356,7 @@ export default function BenchmarksView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dfe5df]/70 text-[#17232b]">
-                  {report.tests.results.map((t, idx) => (
+                  {coreReport.tests.results.map((t, idx) => (
                     <tr key={`${t.suite}-${t.name}-${idx}`}>
                       <td className="px-3.5 py-2.5 font-mono-dm text-[11px] font-semibold">
                         <span className={t.passed ? 'text-[#15803d]' : 'text-[#dc2626]'}>

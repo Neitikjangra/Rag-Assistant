@@ -145,7 +145,11 @@ export default function App() {
         fetchDocuments(),
         fetchBackends(),
       ]);
-      setHealth(healthData);
+      setHealth({
+        ...healthData,
+        documents_indexed: docData.documents.length,
+        chunks_indexed: docData.total_chunks,
+      });
       setHealthError(null);
       setDocuments(docData.documents);
       setBackends(backendData.backends);

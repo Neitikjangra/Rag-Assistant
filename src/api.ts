@@ -1,5 +1,7 @@
 import type {
+  BackendBenchmarkResult,
   BackendInfo,
+  CoreEvaluationReport,
   DeleteDocumentResponse,
   DocumentListResponse,
   EvaluationReport,
@@ -31,6 +33,27 @@ export async function fetchHealth(): Promise<HealthResponse> {
 
 export async function fetchBackends(): Promise<{ backends: BackendInfo[] }> {
   const res = await fetch(`${API_URL}/backends`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function runCoreEvaluation(): Promise<CoreEvaluationReport> {
+  const res = await fetch(`${API_URL}/evaluate/core`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function runBackendEvaluation(
+  backendId: SupportedBackendId,
+): Promise<BackendBenchmarkResult> {
+  const res = await fetch(`${API_URL}/evaluate/backend`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backend_id: backendId }),
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
