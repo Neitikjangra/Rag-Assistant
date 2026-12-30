@@ -1,9 +1,0 @@
-Employee Benefits Summary
-
-Acme Corp offers a comprehensive benefits package to all full-time employees.
-
-Health insurance coverage begins on the first day of employment, at no cost to the employee for individual coverage. Dental and vision plans are optional add-ons available during open enrollment each November.
-
-The 401(k) retirement plan includes a 4% company match, fully vested after two years of service.
-
-Employees may also enroll in the annual wellness reimbursement program, which covers up to $500 per year for gym memberships, fitness equipment, or wellness apps.

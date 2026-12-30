@@ -1,0 +1,6 @@
+{
+  "name": "RAG Assistant",
+  "description": "A Retrieval-Augmented Generation system for grounded Q&A over PDF, TXT, and Markdown documents with citations, query rewriting, reranking, and groundedness verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
