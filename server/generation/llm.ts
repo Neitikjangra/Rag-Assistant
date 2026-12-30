@@ -222,6 +222,22 @@ export class ExtractiveLLM implements LLMClient {
   }
 }
 
+export const SUPPORTED_BACKENDS = ['extractive', 'gemini', 'groq'] as const;
+export type SupportedBackendId = (typeof SUPPORTED_BACKENDS)[number];
+
+export function createLlmClientByBackend(
+  settings: Settings,
+  backend: SupportedBackendId,
+): LLMClient {
+  if (backend === 'groq') {
+    return new GroqLLM(settings);
+  }
+  if (backend === 'gemini') {
+    return new GeminiLLM(settings);
+  }
+  return new ExtractiveLLM();
+}
+
 export function getLlmClient(settings: Settings): LLMClient {
   const backend = settings.llmBackend;
 

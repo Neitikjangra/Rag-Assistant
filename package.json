@@ -7,7 +7,9 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "start": "node --import tsx server.ts",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "eval": "tsx scripts/evaluate.ts",
+    "test": "tsx scripts/evaluate.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

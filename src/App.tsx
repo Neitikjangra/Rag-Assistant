@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   ChevronDown,
   ChevronRight,
   FileText,
   Menu,
+  MessageSquare,
   Paperclip,
   Send,
   Trash2,
@@ -13,18 +15,22 @@ import {
 } from 'lucide-react';
 import {
   deleteDocument,
+  fetchBackends,
   fetchDocuments,
   fetchHealth,
   ingestFiles,
   queryDocuments,
   streamQuery,
 } from './api';
+import BenchmarksView from './components/BenchmarksView';
 import type {
+  BackendInfo,
   ChatMessage,
   Citation,
   DocumentMetadata,
   GroundednessResult,
   HealthResponse,
+  SupportedBackendId,
 } from './types';
 
 function GroundednessBadge({ groundedness }: { groundedness: GroundednessResult }) {
@@ -121,6 +127,9 @@ export default function App() {
     text: string;
   } | null>(null);
   const [useStreaming, setUseStreaming] = useState(true);
+  const [activeTab, setActiveTab] = useState<'chat' | 'benchmarks'>('chat');
+  const [backends, setBackends] = useState<BackendInfo[]>([]);
+  const [selectedBackend, setSelectedBackend] = useState<SupportedBackendId | ''>('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState('');
   const [isQuerying, setIsQuerying] = useState(false);
@@ -131,10 +140,15 @@ export default function App() {
 
   const refreshState = useCallback(async () => {
     try {
-      const [healthData, docData] = await Promise.all([fetchHealth(), fetchDocuments()]);
+      const [healthData, docData, backendData] = await Promise.all([
+        fetchHealth(),
+        fetchDocuments(),
+        fetchBackends(),
+      ]);
       setHealth(healthData);
       setHealthError(null);
       setDocuments(docData.documents);
+      setBackends(backendData.backends);
       setSelectedDocIds((prev) =>
         prev.filter((id) => docData.documents.some((doc) => doc.doc_id === id)),
       );
@@ -223,6 +237,7 @@ export default function App() {
     setIsQuerying(true);
 
     const activeDocIds = selectedDocIds.length > 0 ? selectedDocIds : null;
+    const activeBackendOverride = selectedBackend || null;
 
     const updateAssistant = (updater: (msg: ChatMessage) => ChatMessage) => {
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? updater(m) : m)));
@@ -230,41 +245,46 @@ export default function App() {
 
     try {
       if (useStreaming) {
-        await streamQuery(trimmed, activeDocIds, {
-          onMeta: (meta) => {
-            updateAssistant((m) => ({
-              ...m,
-              rewrittenQuestion: meta.rewritten_question,
-              numContextChunks: meta.num_context_chunks,
-              embeddingBackend: meta.embedding_backend,
-              llmBackend: meta.llm_backend,
-            }));
+        await streamQuery(
+          trimmed,
+          activeDocIds,
+          {
+            onMeta: (meta) => {
+              updateAssistant((m) => ({
+                ...m,
+                rewrittenQuestion: meta.rewritten_question,
+                numContextChunks: meta.num_context_chunks,
+                embeddingBackend: meta.embedding_backend,
+                llmBackend: meta.llm_backend,
+              }));
+            },
+            onToken: (text) => {
+              updateAssistant((m) => ({
+                ...m,
+                content: m.content + text,
+              }));
+            },
+            onDone: (done) => {
+              updateAssistant((m) => ({
+                ...m,
+                content: done.answer,
+                citations: done.citations,
+                groundedness: done.groundedness,
+                isStreaming: false,
+              }));
+            },
+            onError: (detail) => {
+              updateAssistant((m) => ({
+                ...m,
+                error: detail,
+                isStreaming: false,
+              }));
+            },
           },
-          onToken: (text) => {
-            updateAssistant((m) => ({
-              ...m,
-              content: m.content + text,
-            }));
-          },
-          onDone: (done) => {
-            updateAssistant((m) => ({
-              ...m,
-              content: done.answer,
-              citations: done.citations,
-              groundedness: done.groundedness,
-              isStreaming: false,
-            }));
-          },
-          onError: (detail) => {
-            updateAssistant((m) => ({
-              ...m,
-              error: detail,
-              isStreaming: false,
-            }));
-          },
-        });
+          activeBackendOverride,
+        );
       } else {
-        const result = await queryDocuments(trimmed, activeDocIds);
+        const result = await queryDocuments(trimmed, activeDocIds, activeBackendOverride);
         updateAssistant((m) => ({
           ...m,
           content: result.answer,
@@ -468,6 +488,28 @@ export default function App() {
           </div>
         )}
 
+        {backends.length > 0 && (
+          <div className="pt-2">
+            <label className="mb-1 block text-xs text-[#b8cfca]" htmlFor="llm-backend-select">
+              Answer backend
+            </label>
+            <select
+              id="llm-backend-select"
+              value={selectedBackend}
+              onChange={(e) => setSelectedBackend(e.target.value as SupportedBackendId | '')}
+              className="w-full rounded-lg border border-white/20 bg-[#0f2929] px-2.5 py-1.5 text-xs text-[#edf5ef] focus:border-[#9ed8ca] focus:outline-none"
+            >
+              <option value="">Default ({health?.llm_backend || 'auto'})</option>
+              {backends.map((b) => (
+                <option key={b.id} value={b.id} disabled={!b.configured}>
+                  {b.model}
+                  {b.configured ? '' : ' (not configured)'}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <label className="flex cursor-pointer items-center justify-between pt-2 text-xs text-[#edf5ef]">
           <span>Stream responses</span>
           <button
@@ -525,128 +567,163 @@ export default function App() {
           </span>
         </div>
 
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 pb-32 pt-8 sm:px-8">
-          <section className="max-w-[760px] pb-7 pt-4">
-            <div className="font-mono-dm mb-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#126b68]">
-              Private knowledge workspace
-            </div>
-            <h1 className="text-[clamp(2.3rem,5vw,4rem)] font-extrabold leading-[1.03] tracking-[-0.03em] text-[#17232b]">
-              Find the signal
-              <br />
-              in your documents.
-            </h1>
-            <p className="mt-4 max-w-[590px] text-[1.02rem] leading-relaxed text-[#64747a]">
-              Ask naturally. Get answers anchored to the files you trust, with the evidence visible
-              when it matters.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {[
-                ['01', 'INGEST'],
-                ['02', 'RETRIEVE'],
-                ['03', 'VERIFY'],
-              ].map(([num, label]) => (
-                <span
-                  key={num}
-                  className="font-mono-dm inline-flex items-center gap-1.5 rounded-full border border-[#dfe5df] bg-[#fffdf8]/80 px-3 py-1.5 text-[11px] text-[#64747a]"
-                >
-                  <b className="font-medium text-[#126b68]">{num}</b> {label}
-                </span>
-              ))}
-            </div>
-          </section>
-
-          {documents.length === 0 && (
-            <div className="mb-6 rounded-[12px] border border-[#126b68]/20 bg-[#e4f1ed]/70 px-4 py-3 text-sm text-[#173b3b]">
-              Upload at least one document in the sidebar to get started.
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`rounded-[14px] border border-[#dfe5df] px-5 py-4 shadow-[0_8px_25px_rgba(29,53,51,0.035)] ${
-                  msg.role === 'user' ? 'bg-[#f1efe8]/90' : 'bg-[#fffdf8]/90'
-                }`}
-              >
-                <div className="mb-1.5 font-mono-dm text-[10px] font-medium uppercase tracking-wider text-[#64747a]">
-                  {msg.role === 'user' ? 'You' : 'RAG Assistant'}
-                </div>
-
-                {msg.error ? (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                    Error: {msg.error}
-                  </div>
-                ) : (
-                  <div className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[#17232b]">
-                    {msg.content || (msg.isStreaming ? 'Thinking...' : '')}
-                    {msg.isStreaming && msg.content && <span className="animate-pulse">▌</span>}
-                  </div>
-                )}
-
-                {msg.role === 'assistant' && msg.rewrittenQuestion && (
-                  <div className="mt-2.5 text-xs text-[#64747a]">
-                    Rewritten query: <em>{msg.rewrittenQuestion}</em>
-                    {msg.numContextChunks !== undefined && (
-                      <> · {msg.numContextChunks} context chunk(s)</>
-                    )}
-                    {msg.retrievalAttempts !== undefined && (
-                      <> · {msg.retrievalAttempts} retrieval attempt(s)</>
-                    )}
-                    {msg.latencyMs !== undefined && <> · {msg.latencyMs.toFixed(0)} ms</>}
-                    {msg.embeddingBackend && msg.llmBackend && (
-                      <>
-                        {' '}
-                        ·{' '}
-                        <code className="font-mono-dm rounded bg-[#6f7073] px-1.5 py-0.5 text-[11px] text-[#9ed8ca]">
-                          {msg.embeddingBackend}
-                        </code>{' '}
-                        +{' '}
-                        <code className="font-mono-dm rounded bg-[#6f7073] px-1.5 py-0.5 text-[11px] text-[#9ed8ca]">
-                          {msg.llmBackend}
-                        </code>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {msg.role === 'assistant' && msg.groundedness && (
-                  <GroundednessBadge groundedness={msg.groundedness} />
-                )}
-
-                {msg.role === 'assistant' && msg.citations && (
-                  <CitationsExpander citations={msg.citations} />
-                )}
-              </div>
-            ))}
-            <div ref={chatEndRef} />
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 pb-32 pt-6 sm:px-8">
+          <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-[#dfe5df] pb-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('chat')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                activeTab === 'chat'
+                  ? 'bg-[#173b3b] text-[#edf5ef]'
+                  : 'border border-[#dfe5df] bg-[#fffdf8] text-[#17232b] hover:bg-[#f3f1ec]'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Workspace Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('benchmarks')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                activeTab === 'benchmarks'
+                  ? 'bg-[#173b3b] text-[#edf5ef]'
+                  : 'border border-[#dfe5df] bg-[#fffdf8] text-[#17232b] hover:bg-[#f3f1ec]'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Benchmarks &amp; Tests
+            </button>
           </div>
+
+          {activeTab === 'benchmarks' ? (
+            <BenchmarksView />
+          ) : (
+            <>
+              <section className="max-w-[760px] pb-7 pt-2">
+                <div className="font-mono-dm mb-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#126b68]">
+                  Private knowledge workspace
+                </div>
+                <h1 className="text-[clamp(2.3rem,5vw,4rem)] font-extrabold leading-[1.03] tracking-[-0.03em] text-[#17232b]">
+                  Find the signal
+                  <br />
+                  in your documents.
+                </h1>
+                <p className="mt-4 max-w-[590px] text-[1.02rem] leading-relaxed text-[#64747a]">
+                  Ask naturally. Get answers anchored to the files you trust, with the evidence
+                  visible when it matters.
+                </p>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {[
+                    ['01', 'INGEST'],
+                    ['02', 'RETRIEVE'],
+                    ['03', 'VERIFY'],
+                  ].map(([num, label]) => (
+                    <span
+                      key={num}
+                      className="font-mono-dm inline-flex items-center gap-1.5 rounded-full border border-[#dfe5df] bg-[#fffdf8]/80 px-3 py-1.5 text-[11px] text-[#64747a]"
+                    >
+                      <b className="font-medium text-[#126b68]">{num}</b> {label}
+                    </span>
+                  ))}
+                </div>
+              </section>
+
+              {documents.length === 0 && (
+                <div className="mb-6 rounded-[12px] border border-[#126b68]/20 bg-[#e4f1ed]/70 px-4 py-3 text-sm text-[#173b3b]">
+                  Upload at least one document in the sidebar to get started.
+                </div>
+              )}
+
+              <div className="space-y-4">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-[14px] border border-[#dfe5df] px-5 py-4 shadow-[0_8px_25px_rgba(29,53,51,0.035)] ${
+                      msg.role === 'user' ? 'bg-[#f1efe8]/90' : 'bg-[#fffdf8]/90'
+                    }`}
+                  >
+                    <div className="mb-1.5 font-mono-dm text-[10px] font-medium uppercase tracking-wider text-[#64747a]">
+                      {msg.role === 'user' ? 'You' : 'RAG Assistant'}
+                    </div>
+
+                    {msg.error ? (
+                      <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                        Error: {msg.error}
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-wrap text-[15px] leading-[1.7] text-[#17232b]">
+                        {msg.content || (msg.isStreaming ? 'Thinking...' : '')}
+                        {msg.isStreaming && msg.content && <span className="animate-pulse">▌</span>}
+                      </div>
+                    )}
+
+                    {msg.role === 'assistant' && msg.rewrittenQuestion && (
+                      <div className="mt-2.5 text-xs text-[#64747a]">
+                        Rewritten query: <em>{msg.rewrittenQuestion}</em>
+                        {msg.numContextChunks !== undefined && (
+                          <> · {msg.numContextChunks} context chunk(s)</>
+                        )}
+                        {msg.retrievalAttempts !== undefined && (
+                          <> · {msg.retrievalAttempts} retrieval attempt(s)</>
+                        )}
+                        {msg.latencyMs !== undefined && <> · {msg.latencyMs.toFixed(0)} ms</>}
+                        {msg.embeddingBackend && msg.llmBackend && (
+                          <>
+                            {' '}
+                            ·{' '}
+                            <code className="font-mono-dm rounded bg-[#6f7073] px-1.5 py-0.5 text-[11px] text-[#9ed8ca]">
+                              {msg.embeddingBackend}
+                            </code>{' '}
+                            +{' '}
+                            <code className="font-mono-dm rounded bg-[#6f7073] px-1.5 py-0.5 text-[11px] text-[#9ed8ca]">
+                              {msg.llmBackend}
+                            </code>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {msg.role === 'assistant' && msg.groundedness && (
+                      <GroundednessBadge groundedness={msg.groundedness} />
+                    )}
+
+                    {msg.role === 'assistant' && msg.citations && (
+                      <CitationsExpander citations={msg.citations} />
+                    )}
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Sticky chat input */}
-        <div className="sticky bottom-0 border-t border-[#dfe5df]/70 bg-[#f7f5ef]/90 px-5 py-4 backdrop-blur sm:px-8">
-          <form
-            onSubmit={(e) => void handleSubmit(e)}
-            className="mx-auto flex w-full max-w-4xl items-center gap-2 rounded-[14px] border border-[#dfe5df] bg-[#17232b] px-4 py-2.5 shadow-[0_18px_50px_rgba(29,53,51,0.12)]"
-          >
-            <input
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a question about your ingested documents..."
-              className="flex-1 bg-transparent text-sm text-white placeholder-[#94a3a8] focus:outline-none"
-              disabled={isQuerying}
-            />
-            <button
-              type="submit"
-              disabled={isQuerying || question.trim().length < 3}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e6a45d] text-[#173b3b] transition hover:brightness-105 disabled:opacity-40"
-              aria-label="Send question"
+        {activeTab === 'chat' && (
+          <div className="sticky bottom-0 border-t border-[#dfe5df]/70 bg-[#f7f5ef]/90 px-5 py-4 backdrop-blur sm:px-8">
+            <form
+              onSubmit={(e) => void handleSubmit(e)}
+              className="mx-auto flex w-full max-w-4xl items-center gap-2 rounded-[14px] border border-[#dfe5df] bg-[#17232b] px-4 py-2.5 shadow-[0_18px_50px_rgba(29,53,51,0.12)]"
             >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
-        </div>
+              <input
+                type="text"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Ask a question about your ingested documents..."
+                className="flex-1 bg-transparent text-sm text-white placeholder-[#94a3a8] focus:outline-none"
+                disabled={isQuerying}
+              />
+              <button
+                type="submit"
+                disabled={isQuerying || question.trim().length < 3}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e6a45d] text-[#173b3b] transition hover:brightness-105 disabled:opacity-40"
+                aria-label="Send question"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        )}
       </main>
     </div>
   );

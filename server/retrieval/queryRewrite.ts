@@ -4,8 +4,8 @@ const FILLER_PATTERN = /\b(please|could you|can you|i was wondering|just|kind of
 
 // Longer/more specific patterns must be checked before shorter ones they overlap with
 const ABBREVIATIONS: Array<[RegExp, string]> = [
-  [/\bw\/o\b/gi, 'without'],
-  [/\bw\/\b/gi, 'with'],
+  [/(?<!\w)w\/o(?!\w)/gi, 'without'],
+  [/(?<!\w)w\/(?!\w)/gi, 'with'],
   [/\bvs\.?\b/gi, 'versus'],
   [/\bre:\b/gi, 'regarding'],
   [/\betc\.?\b/gi, 'and so on'],

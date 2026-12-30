@@ -1,14 +1,17 @@
 import type {
+  BackendInfo,
   DeleteDocumentResponse,
   DocumentListResponse,
+  EvaluationReport,
   HealthResponse,
   IngestResponse,
   QueryResponse,
   StreamDoneEvent,
   StreamMetaEvent,
+  SupportedBackendId,
 } from './types';
 
-const API_URL = '/api/v1';
+const API_URL = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/+$/, '');
 
 async function parseError(res: Response): Promise<string> {
   const text = await res.text();
@@ -22,6 +25,22 @@ async function parseError(res: Response): Promise<string> {
 
 export async function fetchHealth(): Promise<HealthResponse> {
   const res = await fetch(`${API_URL}/health`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function fetchBackends(): Promise<{ backends: BackendInfo[] }> {
+  const res = await fetch(`${API_URL}/backends`);
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
+export async function runEvaluation(includeRemoteBackends = true): Promise<EvaluationReport> {
+  const res = await fetch(`${API_URL}/evaluate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ include_remote_backends: includeRemoteBackends }),
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
 }
@@ -56,11 +75,16 @@ export async function deleteDocument(docId: string): Promise<DeleteDocumentRespo
 export async function queryDocuments(
   question: string,
   docIds: string[] | null,
+  llmBackend?: SupportedBackendId | null,
 ): Promise<QueryResponse> {
   const res = await fetch(`${API_URL}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, doc_ids: docIds }),
+    body: JSON.stringify({
+      question,
+      doc_ids: docIds,
+      llm_backend: llmBackend || undefined,
+    }),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return res.json();
@@ -77,11 +101,16 @@ export async function streamQuery(
   question: string,
   docIds: string[] | null,
   callbacks: StreamCallbacks,
+  llmBackend?: SupportedBackendId | null,
 ): Promise<void> {
   const res = await fetch(`${API_URL}/query/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, doc_ids: docIds }),
+    body: JSON.stringify({
+      question,
+      doc_ids: docIds,
+      llm_backend: llmBackend || undefined,
+    }),
   });
 
   if (!res.ok || !res.body) {

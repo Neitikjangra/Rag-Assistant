@@ -62,6 +62,7 @@ export interface QueryRequest {
   doc_ids?: string[] | null;
   top_k?: number | null;
   stream?: boolean;
+  llm_backend?: 'extractive' | 'gemini' | 'groq' | null;
 }
 
 export type GroundednessLabel = 'grounded' | 'partially_grounded' | 'ungrounded';

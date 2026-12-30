@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export interface Settings {
@@ -51,12 +52,18 @@ function parseBoolEnv(key: string, fallback: boolean): boolean {
 
 export function getSettings(): Settings {
   const baseDir = process.cwd();
-  const dataDir = path.join(baseDir, 'data');
-  const indexDir = path.join(baseDir, 'app', 'store');
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const writableRoot = isServerless ? path.join(os.tmpdir(), 'rag-assistant') : baseDir;
+  const dataDir = isServerless ? path.join(writableRoot, 'data') : path.join(baseDir, 'data');
+  const indexDir = path.join(writableRoot, 'app', 'store');
   const uploadDir = path.join(dataDir, 'uploads');
 
   for (const dir of [dataDir, indexDir, uploadDir]) {
-    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      // Ignore read-only filesystem errors outside writable paths
+    }
   }
 
   const rawEmbeddingBackend = (process.env.EMBEDDING_BACKEND || 'auto').trim().toLowerCase();

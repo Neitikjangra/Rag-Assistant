@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSettings, type Settings } from './config.ts';
 import { TfidfEmbedder } from './embeddings/embedder.ts';
-import { getLlmClient, type LLMClient } from './generation/llm.ts';
+import {
+  createLlmClientByBackend,
+  getLlmClient,
+  type LLMClient,
+  SUPPORTED_BACKENDS,
+  type SupportedBackendId,
+} from './generation/llm.ts';
 import { chunkPages } from './ingestion/chunking.ts';
 import { checksumBytes, inferDocType, loadDocument } from './ingestion/loaders.ts';
 import { Reranker } from './retrieval/reranker.ts';
@@ -134,16 +140,57 @@ export class RagService {
     };
   }
 
+  public resolveLlm(backendOverride?: SupportedBackendId | null): LLMClient {
+    if (!backendOverride) {
+      return this.llm;
+    }
+    return createLlmClientByBackend(this.settings, backendOverride);
+  }
+
+  public getSupportedBackends(): Array<{
+    id: SupportedBackendId;
+    model: string;
+    configured: boolean;
+    active: boolean;
+  }> {
+    return SUPPORTED_BACKENDS.map((id) => {
+      const model =
+        id === 'extractive'
+          ? 'extractive-fallback'
+          : id === 'gemini'
+            ? `gemini:${this.settings.geminiModel}`
+            : `groq:${this.settings.groqModel}`;
+      const configured =
+        id === 'extractive'
+          ? true
+          : id === 'gemini'
+            ? Boolean(this.settings.geminiApiKey)
+            : Boolean(this.settings.groqApiKey);
+      return {
+        id,
+        model,
+        configured,
+        active: this.llm.name === model,
+      };
+    });
+  }
+
   public async query(
     question: string,
     docIds?: string[] | null,
     topK?: number | null,
+    backendOverride?: SupportedBackendId | null,
   ): Promise<QueryResponse> {
     if (docIds && docIds.length > 0) {
       const unknown = docIds.filter((id) => !this.documents.has(id)).sort();
       if (unknown.length > 0) {
         throw new Error(`Unknown doc_ids: ${JSON.stringify(unknown)}`);
       }
+    }
+    if (backendOverride) {
+      const llm = this.resolveLlm(backendOverride);
+      const wf = new RagWorkflow(this.settings, this.vectorStore, this.reranker, llm);
+      return wf.run(question, docIds, topK);
     }
     return this.workflow.run(question, docIds, topK);
   }
