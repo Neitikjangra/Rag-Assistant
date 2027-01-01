@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Menu, Search, X } from 'lucide-react';
 import { VoqrienLogo } from './VoqrienLogo';
 
-export type AppView = 'overview' | 'workspace' | 'benchmarks';
+export type AppView = 'overview' | 'workspace';
 
 interface TopNavProps {
   activeView: AppView;
@@ -22,9 +22,21 @@ export default function TopNav({
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 768) setMenuOpen(false);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   const isLightMode = activeView !== 'overview';
@@ -42,9 +54,9 @@ export default function TopNav({
     }`;
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-4 pt-3.5 sm:px-6">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 sm:pt-3.5">
       <div
-        className={`pointer-events-auto mx-auto flex h-[54px] max-w-[1380px] items-center justify-between gap-4 rounded-full px-4 transition-all duration-300 sm:px-5 ${
+        className={`pointer-events-auto mx-auto flex h-[52px] max-w-[1380px] items-center justify-between gap-2 rounded-full px-3.5 transition-all duration-300 sm:h-[54px] sm:gap-4 sm:px-5 ${
           useSolidSurface
             ? 'border border-[#13241a]/12 bg-[#f4f6df]/90 text-[#13241a] shadow-[0_12px_36px_-18px_rgba(15,31,22,0.35)] backdrop-blur-xl'
             : 'border border-[#efe5ce]/22 bg-[#0c1c15]/38 text-[#f5f0e2] shadow-[0_16px_40px_-20px_rgba(0,0,0,0.45)] backdrop-blur-xl'
@@ -85,21 +97,14 @@ export default function TopNav({
           >
             Workspace{docCount > 0 ? ` (${docCount})` : ''}
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('benchmarks')}
-            className={navLinkClass(activeView === 'benchmarks')}
-          >
-            Benchmarks
-          </button>
         </nav>
 
         {/* Right: Search Icon + White Pill Primary CTA */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onOpenPalette}
-            className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+            className={`flex h-9 w-9 items-center justify-center rounded-full transition sm:h-8 sm:w-8 ${
               useSolidSurface
                 ? 'text-[#13241a]/75 hover:bg-[#13241a]/8 hover:text-[#13241a]'
                 : 'text-white/85 hover:bg-white/20 hover:text-white'
@@ -125,10 +130,11 @@ export default function TopNav({
           <button
             type="button"
             onClick={() => setMenuOpen((o) => !o)}
-            className={`flex h-8 w-8 items-center justify-center rounded-full md:hidden ${
+            className={`flex h-9 w-9 items-center justify-center rounded-full md:hidden ${
               useSolidSurface ? 'text-[#13241a]' : 'text-white'
             }`}
             aria-label="Toggle menu"
+            aria-expanded={menuOpen}
           >
             {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -137,12 +143,15 @@ export default function TopNav({
 
       {/* Collapsible mobile dropdown */}
       {menuOpen && (
-        <div className="pointer-events-auto mx-auto mt-2 max-w-[360px] rounded-2xl border border-[#13241a]/12 bg-[#f4f6df] p-3 text-[#13241a] shadow-2xl md:hidden">
+        <div className="scroll-touch pointer-events-auto mx-auto mt-2 max-h-[75dvh] w-full max-w-[380px] overflow-y-auto rounded-2xl border border-[#13241a]/12 bg-[#f4f6df]/98 p-3 text-[#13241a] shadow-2xl backdrop-blur-xl md:hidden">
           {[
-            { label: 'Overview', action: () => onNavigate('overview') },
-            { label: 'Workflow', action: () => onNavigate('overview', 'workflow') },
-            { label: 'Workspace', action: () => onNavigate('workspace') },
-            { label: 'Benchmarks', action: () => onNavigate('benchmarks') },
+            { label: 'Overview', active: activeView === 'overview', action: () => onNavigate('overview') },
+            { label: 'Workflow', active: false, action: () => onNavigate('overview', 'workflow') },
+            {
+              label: `Workspace${docCount > 0 ? ` (${docCount})` : ''}`,
+              active: activeView === 'workspace',
+              action: () => onNavigate('workspace'),
+            },
           ].map((item) => (
             <button
               key={item.label}
@@ -151,11 +160,23 @@ export default function TopNav({
                 setMenuOpen(false);
                 item.action();
               }}
-              className="block w-full rounded-xl px-4 py-2.5 text-left text-[14px] font-medium hover:bg-[#e3ebc9]"
+              className={`block w-full rounded-xl px-4 py-3 text-left text-[14.5px] font-medium transition ${
+                item.active ? 'bg-[#e3ebc9] text-[#102419]' : 'hover:bg-[#e8eed4]'
+              }`}
             >
               {item.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              onNavigate('workspace');
+            }}
+            className="mt-2 block w-full rounded-full bg-[#13241a] px-4 py-2.5 text-center text-[13.5px] font-semibold text-[#f4f6df] transition hover:bg-[#23402c] sm:hidden"
+          >
+            {activeView === 'workspace' ? 'Upload Docs' : 'Open Workspace'}
+          </button>
         </div>
       )}
     </header>

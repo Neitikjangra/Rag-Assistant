@@ -11,6 +11,7 @@ import {
   ArrowUp,
   CheckCircle2,
   FileText,
+  FolderOpen,
   Loader2,
   PanelRightClose,
   PanelRightOpen,
@@ -102,6 +103,8 @@ export default function WorkspaceView({
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [mobileEvidenceOpen, setMobileEvidenceOpen] = useState(false);
   const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null);
   const [focusedCitationIdx, setFocusedCitationIdx] = useState<number | null>(null);
 
@@ -109,6 +112,18 @@ export default function WorkspaceView({
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const prevTriggerRef = useRef(uploadTriggerCounter);
+
+  useEffect(() => {
+    if (!archiveOpen && !mobileEvidenceOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setArchiveOpen(false);
+        setMobileEvidenceOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [archiveOpen, mobileEvidenceOpen]);
 
   useEffect(() => {
     if (uploadTriggerCounter !== prevTriggerRef.current) {
@@ -214,24 +229,38 @@ export default function WorkspaceView({
   const handleInspectCitation = (msgId: string, idx: number) => {
     setFocusedMessageId(msgId);
     setFocusedCitationIdx(idx);
-    setInspectorOpen(true);
+    if (window.matchMedia('(min-width: 1280px)').matches) {
+      setInspectorOpen(true);
+    } else {
+      setArchiveOpen(false);
+      setMobileEvidenceOpen(true);
+    }
+  };
+
+  const handleToggleEvidence = () => {
+    if (window.matchMedia('(min-width: 1280px)').matches) {
+      setInspectorOpen((o) => !o);
+    } else {
+      setArchiveOpen(false);
+      setMobileEvidenceOpen((o) => !o);
+    }
   };
 
   return (
     <div
-      className="flex min-h-screen w-full flex-col bg-[#f4f6df] pt-[82px] text-[#13241a] md:h-screen md:flex-row md:overflow-hidden"
+      className="flex min-h-[100dvh] w-full flex-col bg-[#f4f6df] pt-[max(74px,calc(66px+env(safe-area-inset-top)))] text-[#13241a] md:h-[100dvh] md:flex-row md:overflow-hidden"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       {/* Full-viewport drag highlight overlay */}
       {isDragging && (
-        <div className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center bg-[#0f1f16]/70 backdrop-blur-md">
-          <div className="rounded-[30px] border border-[#c8db7a]/60 bg-[#14281c]/95 px-12 py-10 text-center text-[#f4f6e8] shadow-2xl">
+        <div className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center bg-[#0f1f16]/70 p-4 backdrop-blur-md">
+          <div className="w-full max-w-[420px] rounded-[28px] border border-[#c8db7a]/60 bg-[#14281c]/95 px-6 py-8 text-center text-[#f4f6e8] shadow-2xl sm:px-10 sm:py-10">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#c8db7a]/20 text-[#c8db7a]">
               <Upload className="h-5 w-5" />
             </div>
-            <p className="font-serif-ed mt-4 text-[30px] font-normal">
+            <p className="font-serif-ed mt-4 text-[24px] font-normal sm:text-[30px]">
               Drop files to index immediately
             </p>
             <p className="font-mono-tab mt-1.5 text-[11px] uppercase tracking-[0.14em] text-[#c8db7a]/85">
@@ -241,10 +270,33 @@ export default function WorkspaceView({
         </div>
       )}
 
-      {/* PANE 1: Left Deep Botanical Forest Archive Rail */}
-      <aside className="flex w-full shrink-0 flex-col bg-[#0f1f16] text-[#f4f6e8] md:m-3 md:mr-0 md:w-[308px] md:rounded-[26px] md:shadow-[0_24px_60px_-28px_rgba(15,31,22,0.55)]">
+      {/* Mobile backdrop for Archive drawer */}
+      {archiveOpen && (
+        <div
+          className="fixed inset-0 z-[65] bg-[#0a1610]/55 backdrop-blur-xs md:hidden"
+          onClick={() => setArchiveOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Tablet/Mobile backdrop for Evidence drawer */}
+      {mobileEvidenceOpen && (
+        <div
+          className="fixed inset-0 z-[65] bg-[#0a1610]/45 backdrop-blur-xs xl:hidden"
+          onClick={() => setMobileEvidenceOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* PANE 1: Left Deep Botanical Forest Archive Rail (slide-over drawer on < md) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-[70] flex w-[min(320px,88vw)] shrink-0 flex-col bg-[#0f1f16] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-[#f4f6e8] shadow-2xl transition-transform duration-300 ease-out md:static md:z-auto md:m-3 md:mr-0 md:w-[272px] md:translate-x-0 md:rounded-[26px] md:pt-0 md:pb-0 md:shadow-[0_24px_60px_-28px_rgba(15,31,22,0.55)] lg:w-[308px] ${
+          archiveOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+        aria-label="Document archive"
+      >
         {/* Archive Header */}
-        <div className="flex items-baseline justify-between border-b border-white/[0.09] px-5 py-4.5">
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.09] px-5 py-4.5">
           <div>
             <h2 className="font-serif-ed text-[21px] font-normal tracking-[-0.01em] text-[#f4f6e8]">
               Archive
@@ -254,6 +306,7 @@ export default function WorkspaceView({
               {totalChunks === 1 ? 'chunk' : 'chunks'}
             </p>
           </div>
+          <div className="flex items-center gap-1.5">
           {documents.length > 0 && (
             <div className="text-[11px]">
               {!confirmClearAll ? (
@@ -287,6 +340,15 @@ export default function WorkspaceView({
               )}
             </div>
           )}
+          <button
+            type="button"
+            onClick={() => setArchiveOpen(false)}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#f4f6e8]/70 transition hover:bg-white/[0.1] hover:text-white md:hidden"
+            aria-label="Close archive"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          </div>
         </div>
 
         {/* Auto-Ingest Drop Zone */}
@@ -388,7 +450,7 @@ export default function WorkspaceView({
         )}
 
         {/* Indexed Document Ledger */}
-        <div className="flex-1 overflow-y-auto px-3 py-2">
+        <div className="scroll-touch flex-1 overflow-y-auto px-3 py-2">
           {selectedDocIds.length > 0 && (
             <div className="mb-2 flex items-center justify-between rounded-full border border-[#e89a54]/35 bg-[#d97634]/20 px-3.5 py-1.5 text-[11px] text-[#fae0c8]">
               <span className="font-mono-tab uppercase tracking-[0.06em]">
@@ -515,15 +577,32 @@ export default function WorkspaceView({
       </aside>
 
       {/* PANE 2: Center Warm Cream Inquiry Reading Studio */}
-      <section className="flex min-h-[540px] flex-1 flex-col bg-[#f4f6df] md:min-h-0">
+      <section className="flex min-h-0 flex-1 flex-col bg-[#f4f6df]">
         {/* Stage Header Bar */}
-        <div className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[#13241a]/10 px-5 sm:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="font-serif-ed text-[20px] font-normal text-[#13241a]">
+        <div className="flex min-h-[58px] shrink-0 items-center justify-between gap-2 border-b border-[#13241a]/10 px-3.5 py-2 sm:px-6 md:h-[60px] md:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileEvidenceOpen(false);
+                setArchiveOpen(true);
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#13241a]/14 bg-[#fafbef] px-3 text-[12px] font-medium text-[#13241a] transition hover:bg-[#e6ecd0] md:hidden"
+              aria-label="Open document archive"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[#3b6e44]" />
+              <span>Archive</span>
+              {documents.length > 0 && (
+                <span className="font-mono-tab rounded-full bg-[#dce8ca] px-1.5 py-0.5 text-[10px] font-semibold text-[#1e4226]">
+                  {documents.length}
+                </span>
+              )}
+            </button>
+            <span className="font-serif-ed hidden text-[20px] font-normal text-[#13241a] md:inline">
               Inquiry
             </span>
-            <span className="h-3.5 w-px bg-[#13241a]/15" />
-            <span className="truncate font-mono-tab text-[11.5px] text-[#526255]">
+            <span className="hidden h-3.5 w-px bg-[#13241a]/15 md:inline" />
+            <span className="hidden truncate font-mono-tab text-[11.5px] text-[#526255] sm:inline">
               {selectedDocIds.length > 0
                 ? `${selectedDocIds.length} scoped ${selectedDocIds.length === 1 ? 'file' : 'files'}`
                 : documents.length > 0
@@ -532,7 +611,7 @@ export default function WorkspaceView({
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
             {messages.length > 0 && (
               <button
                 type="button"
@@ -541,34 +620,65 @@ export default function WorkspaceView({
                   setFocusedMessageId(null);
                   setFocusedCitationIdx(null);
                 }}
-                className="rounded-full border border-[#13241a]/15 px-3.5 py-1.5 text-[12px] font-medium text-[#3c4f41] transition hover:border-[#13241a]/35 hover:bg-[#e8eed2] hover:text-[#13241a]"
+                className="h-9 rounded-full border border-[#13241a]/15 px-3 text-[12px] font-medium text-[#3c4f41] transition hover:border-[#13241a]/35 hover:bg-[#e8eed2] hover:text-[#13241a] sm:px-3.5"
               >
-                New thread
+                <span className="hidden sm:inline">New thread</span>
+                <span className="sm:hidden">Reset</span>
               </button>
             )}
             <button
               type="button"
-              onClick={() => setInspectorOpen((o) => !o)}
-              className="hidden items-center gap-1.5 rounded-full border border-[#13241a]/14 bg-[#fafbef] px-3.5 py-1.5 text-[12px] font-medium text-[#13241a] transition hover:bg-[#e6ecd0] xl:inline-flex"
+              onClick={handleToggleEvidence}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#13241a]/14 bg-[#fafbef] px-3 text-[12px] font-medium text-[#13241a] transition hover:bg-[#e6ecd0] sm:px-3.5"
               aria-label="Toggle evidence inspector"
             >
               {inspectorOpen ? (
-                <>
-                  <PanelRightClose className="h-3.5 w-3.5" />
-                  <span>Evidence</span>
-                </>
+                <PanelRightClose className="hidden h-3.5 w-3.5 xl:block" />
               ) : (
-                <>
-                  <PanelRightOpen className="h-3.5 w-3.5" />
-                  <span>Evidence</span>
-                </>
+                <PanelRightOpen className="hidden h-3.5 w-3.5 xl:block" />
               )}
+              <PanelRightOpen className="h-3.5 w-3.5 xl:hidden" />
+              <span>Evidence</span>
+              {inspectedMessage?.citations?.length ? (
+                <span className="font-mono-tab rounded-full bg-[#e6edd1] px-1.5 py-0.5 text-[10px] font-semibold text-[#224729] xl:hidden">
+                  {inspectedMessage.citations.length}
+                </span>
+              ) : null}
             </button>
           </div>
         </div>
 
         {/* Reading Stream */}
-        <div className="flex-1 overflow-y-auto px-5 py-8 sm:px-10">
+        <div className="scroll-touch flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
+          {uploadNotice && !archiveOpen && (
+            <div
+              className={`mx-auto mb-5 flex max-w-[760px] items-start justify-between gap-2.5 rounded-[18px] border px-4 py-3 text-[12.5px] leading-[1.45] md:hidden ${
+                uploadNotice.type === 'success'
+                  ? 'border-[#8da95b]/45 bg-[#e6edd1] text-[#224729]'
+                  : uploadNotice.type === 'error'
+                    ? 'border-[#b84a3c]/35 bg-[#f6deda] text-[#7a2c22]'
+                    : 'border-[#d97634]/35 bg-[#f6e2cf] text-[#833d12]'
+              }`}
+            >
+              <span className="flex items-start gap-2">
+                {uploadNotice.type === 'success' ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                <span>{uploadNotice.message}</span>
+              </span>
+              <button
+                type="button"
+                onClick={onDismissNotice}
+                className="shrink-0 opacity-75 hover:opacity-100"
+                aria-label="Dismiss upload notice"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="mx-auto mb-6 flex max-w-[760px] items-start justify-between gap-3 rounded-[20px] border border-[#b84a3c]/30 bg-[#f6deda] px-4.5 py-3.5 text-[13.5px] text-[#7a2c22]">
               <span className="flex items-start gap-2.5">
@@ -612,14 +722,24 @@ export default function WorkspaceView({
               </p>
 
               {documents.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="mt-8 inline-flex items-center gap-2.5 rounded-full bg-[#13241a] px-6 py-3 text-[13px] font-semibold text-[#f4f6df] shadow-[0_14px_30px_-14px_rgba(19,36,26,0.55)] transition hover:bg-[#23402c]"
-                >
-                  <Upload className="h-4 w-4" />
-                  <span>Select Files</span>
-                </button>
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2.5 rounded-full bg-[#13241a] px-6 py-3 text-[13px] font-semibold text-[#f4f6df] shadow-[0_14px_30px_-14px_rgba(19,36,26,0.55)] transition hover:bg-[#23402c]"
+                  >
+                    <Upload className="h-4 w-4" />
+                    <span>Select Files</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArchiveOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full border border-[#13241a]/18 bg-[#fafbef] px-5 py-3 text-[13px] font-medium text-[#13241a] transition hover:bg-[#e8eed2] md:hidden"
+                  >
+                    <FolderOpen className="h-4 w-4 text-[#3b6e44]" />
+                    <span>View Archive</span>
+                  </button>
+                </div>
               ) : (
                 <div className="mt-8 grid w-full gap-2.5">
                   {[
@@ -766,10 +886,10 @@ export default function WorkspaceView({
         </div>
 
         {/* Bottom Floating Ivory Composer */}
-        <div className="shrink-0 px-5 pt-2 pb-5 sm:px-8">
+        <div className="shrink-0 px-3.5 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-5">
           <form
             onSubmit={(e) => void handleSubmit(e)}
-            className="mx-auto flex max-w-[760px] items-center gap-3 rounded-full border border-[#13241a]/14 bg-[#fafbef] py-2 pl-5 pr-2 shadow-[0_18px_42px_-24px_rgba(19,36,26,0.4)] transition focus-within:border-[#8da95b] focus-within:ring-2 focus-within:ring-[#c8db7a]/35"
+            className="mx-auto flex max-w-[760px] items-center gap-2 rounded-full border border-[#13241a]/14 bg-[#fafbef] py-1.5 pl-4 pr-1.5 shadow-[0_18px_42px_-24px_rgba(19,36,26,0.4)] transition focus-within:border-[#8da95b] focus-within:ring-2 focus-within:ring-[#c8db7a]/35 sm:gap-3 sm:py-2 sm:pl-5 sm:pr-2"
           >
             <Search className="h-4 w-4 shrink-0 text-[#5e7362]" />
             <input
@@ -780,16 +900,16 @@ export default function WorkspaceView({
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={
                 documents.length === 0
-                  ? 'Upload a document in the Archive rail to begin...'
-                  : 'Ask a grounded question across your files...'
+                  ? 'Upload a document to begin...'
+                  : 'Ask a grounded question...'
               }
-              className="w-full bg-transparent text-[14.5px] text-[#13241a] placeholder:text-[#6e7e71] focus:outline-none disabled:cursor-not-allowed disabled:opacity-55"
+              className="min-w-0 w-full bg-transparent text-base text-[#13241a] placeholder:text-[#6e7e71] focus:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:text-[14.5px]"
               aria-label="Ask a question"
             />
             <button
               type="submit"
               disabled={documents.length === 0 || isQuerying || question.trim().length < 3}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#13241a] px-4.5 text-[12.5px] font-semibold text-[#f4f6df] transition hover:bg-[#23402c] disabled:bg-[#dce2c9] disabled:text-[#6e7e71]"
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#13241a] px-4 text-[12.5px] font-semibold text-[#f4f6df] transition hover:bg-[#23402c] disabled:bg-[#dce2c9] disabled:text-[#6e7e71] sm:px-4.5"
               aria-label="Send question"
             >
               {isQuerying ? (
@@ -805,24 +925,33 @@ export default function WorkspaceView({
         </div>
       </section>
 
-      {/* PANE 3: Right Collapsible Soft Sage Evidence Inspector Drawer */}
-      {inspectorOpen && (
-        <aside className="hidden w-[348px] shrink-0 flex-col border-l border-[#13241a]/10 bg-[#eaf0d9] md:m-3 md:ml-0 md:rounded-[26px] md:border md:shadow-[0_18px_48px_-30px_rgba(19,36,26,0.35)] xl:flex">
-          <div className="flex h-[58px] shrink-0 items-center justify-between border-b border-[#13241a]/10 px-5">
-            <span className="font-serif-ed text-[20px] font-normal text-[#13241a]">
-              Evidence
-            </span>
-            <button
-              type="button"
-              onClick={() => setInspectorOpen(false)}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[#526255] transition hover:bg-[#dce5c4] hover:text-[#13241a]"
-              aria-label="Collapse evidence inspector"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+      {/* PANE 3: Right Collapsible Soft Sage Evidence Inspector (slide-over on < xl, inline on xl+) */}
+      <aside
+        className={`fixed inset-y-0 right-0 z-[70] flex w-[min(360px,92vw)] shrink-0 flex-col border-l border-[#13241a]/12 bg-[#eaf0d9] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl transition-transform duration-300 ease-out xl:static xl:z-auto xl:m-3 xl:ml-0 xl:w-[348px] xl:translate-x-0 xl:rounded-[26px] xl:border xl:pt-0 xl:pb-0 xl:shadow-[0_18px_48px_-30px_rgba(19,36,26,0.35)] ${
+          mobileEvidenceOpen ? 'translate-x-0' : 'translate-x-full'
+        } ${inspectorOpen ? 'xl:flex' : 'xl:hidden'}`}
+        aria-label="Evidence inspector"
+      >
+        <div className="flex h-[58px] shrink-0 items-center justify-between border-b border-[#13241a]/10 px-5">
+          <span className="font-serif-ed text-[20px] font-normal text-[#13241a]">
+            Evidence
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileEvidenceOpen(false);
+              if (window.matchMedia('(min-width: 1280px)').matches) {
+                setInspectorOpen(false);
+              }
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#526255] transition hover:bg-[#dce5c4] hover:text-[#13241a]"
+            aria-label="Close evidence inspector"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          <div className="flex-1 overflow-y-auto p-5">
+        <div className="scroll-touch flex-1 overflow-y-auto p-4 sm:p-5">
             {!inspectedMessage ? (
               <div className="rounded-[20px] border border-[#13241a]/8 bg-[#fafbef]/75 p-5 text-[13px] leading-[1.65] text-[#526255]">
                 Supporting quotes, page numbers, match scores, and the sentence-level audit appear
@@ -920,9 +1049,8 @@ export default function WorkspaceView({
                 </div>
               </div>
             )}
-          </div>
-        </aside>
-      )}
+        </div>
+      </aside>
     </div>
   );
 }

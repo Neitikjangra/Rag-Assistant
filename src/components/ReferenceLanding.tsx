@@ -19,7 +19,6 @@ import { VoqrienLogo, VoqrienMark } from './VoqrienLogo';
 
 interface ReferenceLandingProps {
   onOpenWorkspace: () => void;
-  onOpenBenchmarks: () => void;
   onOpenPalette: () => void;
   onSubmitSearch: (question: string) => void;
   onNavigateSection: (sectionId: string) => void;
@@ -60,7 +59,7 @@ const STEPPER_ITEMS = [
       'Reaches 88.9% Recall@1 and 100% Recall@3 on reference docs',
       '0.38 ms average retrieval latency from query to rerank',
     ],
-    cta: 'View Benchmarks',
+    cta: 'Open Workspace',
   },
   {
     id: 'audit',
@@ -119,7 +118,7 @@ const DOC_HIGHLIGHTS = [
     tag: 'Recall@3 Verified',
     title: 'Never miss the passage that matters.',
     copy: 'Every single evaluation query surfaces its ground-truth source inside the top three retrieved passages before answer synthesis begins.',
-    sub: 'Measured directly inside the live isolated benchmark harness with zero mocked results.',
+    sub: 'Measured directly against the bundled reference documents with zero mocked results.',
   },
   {
     num: '03',
@@ -170,7 +169,6 @@ const USE_CASE_SLIDES = [
 
 export default function ReferenceLanding({
   onOpenWorkspace,
-  onOpenBenchmarks,
   onOpenPalette,
   onSubmitSearch,
   onNavigateSection,
@@ -236,7 +234,7 @@ export default function ReferenceLanding({
           Left: Luminous sage-moss gradient, serif blur-reveal, ask pill
           Right: Full-height conservatory photo, floating glass tags
           ================================================================ */}
-      <section className="relative grid min-h-[100svh] w-full md:grid-cols-[1.04fr_0.96fr] lg:grid-cols-[1.06fr_0.94fr]">
+      <section className="relative grid min-h-[100dvh] w-full md:grid-cols-[1.04fr_0.96fr] lg:grid-cols-[1.06fr_0.94fr]">
         {/* Left Smoked Pine, Mineral Celadon & Champagne-Amber Canvas */}
         <div className="sage-hero-canvas relative flex flex-col justify-between overflow-hidden px-6 pt-24 pb-10 sm:px-10 sm:pt-28 lg:px-16 lg:pb-16">
           {/* Soft breathing mineral celadon light beam (right-mid) */}
@@ -327,7 +325,7 @@ export default function ReferenceLanding({
         </div>
 
         {/* Right Full-Height Research Desk Photo + Interactive 3D RAG Infographics */}
-        <div className="relative flex min-h-[480px] items-center justify-center overflow-hidden bg-[#0e1e17] md:min-h-[100svh]">
+        <div className="relative flex min-h-[460px] items-center justify-center overflow-hidden bg-[#0e1e17] md:min-h-[100dvh]">
           <img
             src={heroConservatoryImg}
             alt="Minimalist document research desk with linen-bound reports, frosted sage glass divider, and forest-green library shelves"
@@ -978,10 +976,10 @@ export default function ReferenceLanding({
             <p className="text-[14px] leading-[1.65] text-[#f8f9ee]/92">{currentHighlight.sub}</p>
             <button
               type="button"
-              onClick={onOpenBenchmarks}
+              onClick={onOpenWorkspace}
               className="inline-flex w-fit items-center gap-2 rounded-full bg-[#f8f9ee] px-5 py-2 text-[12px] font-semibold text-[#13241a] transition hover:bg-[#e9f0d8]"
             >
-              <span>Run live benchmarks</span>
+              <span>Open Workspace</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -1090,7 +1088,7 @@ export default function ReferenceLanding({
               </h3>
               <button
                 type="button"
-                onClick={activeStep === 2 ? onOpenBenchmarks : onOpenWorkspace}
+                onClick={onOpenWorkspace}
                 className="mt-5 inline-flex items-center gap-3 rounded-full bg-[#e3ebc9] px-5 py-2.5 text-[13px] font-medium text-[#13241a] transition hover:bg-[#13241a] hover:text-[#f4f6df]"
               >
                 <span>{currentStep.cta}</span>
@@ -1297,7 +1295,7 @@ export default function ReferenceLanding({
       </section>
 
       {/* Deep Forest Editorial Footer with Oversized Watermark Wordmark */}
-      <footer className="relative overflow-hidden bg-[#0f1f16] px-6 pt-16 pb-8 text-[#c7d3c2] sm:px-10">
+      <footer className="relative overflow-hidden bg-[#0f1f16] px-6 pt-16 pb-[max(2rem,env(safe-area-inset-bottom))] text-[#c7d3c2] sm:px-10">
         <div className="mx-auto grid max-w-[1200px] gap-10 pb-16 sm:grid-cols-[1.4fr_0.8fr_0.8fr]">
           <div>
             <p className="font-serif-ed max-w-[34ch] text-[22px] font-normal leading-[1.35] text-[#f4f6e8]">
@@ -1310,13 +1308,6 @@ export default function ReferenceLanding({
                 className="rounded-full border border-white/20 px-4 py-1.5 text-[12px] text-[#f4f6e8] transition hover:bg-white/10"
               >
                 Open Workspace
-              </button>
-              <button
-                type="button"
-                onClick={onOpenBenchmarks}
-                className="rounded-full border border-white/20 px-4 py-1.5 text-[12px] text-[#f4f6e8] transition hover:bg-white/10"
-              >
-                Run Benchmarks
               </button>
             </div>
           </div>
@@ -1349,11 +1340,6 @@ export default function ReferenceLanding({
                   Workspace
                 </button>
               </li>
-              <li>
-                <button type="button" onClick={onOpenBenchmarks} className="hover:text-[#f4f6e8]">
-                  Benchmarks
-                </button>
-              </li>
             </ul>
           </div>
 
@@ -1375,7 +1361,7 @@ export default function ReferenceLanding({
           <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
             <div className="flex items-center gap-4 sm:gap-6">
               <VoqrienMark tone="light" size={62} className="hidden opacity-45 sm:block" />
-              <span className="font-serif-ed text-[clamp(3.1rem,9.5vw,8.2rem)] font-normal uppercase leading-[0.84] tracking-[0.06em] text-[#1d3425]">
+              <span className="font-serif-ed text-[clamp(2.35rem,9vw,8.2rem)] font-normal uppercase leading-[0.84] tracking-[0.06em] text-[#1d3425]">
                 VOQRIEN
               </span>
             </div>

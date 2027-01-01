@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
-  BarChart3,
   Compass,
   FileText,
   Layers,
@@ -72,19 +71,19 @@ export default function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-[#0f1f16]/55 px-4 pt-[12vh] backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-[#0f1f16]/55 p-3 pt-[max(1.5rem,env(safe-area-inset-top))] backdrop-blur-md sm:px-4 sm:pt-[12dvh]"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Search and command palette"
     >
       <div
-        className="animate-modal-pop w-full max-w-[640px] overflow-hidden rounded-[24px] border border-[#13241a]/15 bg-[#f7f8e8] text-[#13241a] shadow-[0_32px_90px_-24px_rgba(12,26,18,0.55)]"
+        className="animate-modal-pop w-full max-w-[640px] overflow-hidden rounded-[22px] border border-[#13241a]/15 bg-[#f7f8e8] text-[#13241a] shadow-[0_32px_90px_-24px_rgba(12,26,18,0.55)] sm:rounded-[24px]"
         onClick={(e) => e.stopPropagation()}
       >
         <form
           onSubmit={handleSubmit}
-          className="flex items-center gap-3 border-b border-[#13241a]/10 px-5 py-4"
+          className="flex items-center gap-2.5 border-b border-[#13241a]/10 px-4 py-3.5 sm:gap-3 sm:px-5 sm:py-4"
         >
           <Search className="h-4.5 w-4.5 shrink-0 text-[#6f9141]" />
           <input
@@ -93,7 +92,7 @@ export default function CommandPalette({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a question across your documents or jump anywhere..."
-            className="w-full bg-transparent text-[15px] text-[#13241a] placeholder:text-[#6d7c6c] focus:outline-none"
+            className="min-w-0 w-full bg-transparent text-base text-[#13241a] placeholder:text-[#6d7c6c] focus:outline-none sm:text-[15px]"
           />
           {trimmed.length >= 3 && (
             <button
@@ -107,14 +106,14 @@ export default function CommandPalette({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#526255] transition hover:bg-[#e3ebc9]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#526255] transition hover:bg-[#e3ebc9] sm:h-8 sm:w-8"
             aria-label="Close search"
           >
             <X className="h-4 w-4" />
           </button>
         </form>
 
-        <div className="max-h-[58vh] divide-y divide-[#13241a]/8 overflow-y-auto">
+        <div className="scroll-touch max-h-[min(72dvh,560px)] divide-y divide-[#13241a]/8 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
           {trimmed.length >= 3 && (
             <div className="p-2">
               <button
@@ -147,11 +146,6 @@ export default function CommandPalette({
               },
               { label: 'Document Workspace', icon: MessageSquare, action: () => onNavigate('workspace') },
               { label: 'Upload Documents', icon: Upload, action: () => onTriggerUpload() },
-              {
-                label: 'Benchmarks & Tests',
-                icon: BarChart3,
-                action: () => onNavigate('benchmarks'),
-              },
             ].map(({ label, icon: Icon, action }) => (
               <button
                 key={label}

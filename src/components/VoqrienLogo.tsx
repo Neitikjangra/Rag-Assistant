@@ -140,10 +140,10 @@ export function VoqrienLogo({ tone = 'light', size = 'md', className = '' }: Voq
       ? 'text-[14px] tracking-[0.22em]'
       : size === 'lg'
         ? 'text-[22px] tracking-[0.26em]'
-        : 'text-[16.5px] tracking-[0.24em]';
+        : 'text-[14.5px] tracking-[0.18em] sm:text-[16.5px] sm:tracking-[0.24em]';
 
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+    <span className={`inline-flex items-center gap-2 select-none sm:gap-2.5 ${className}`}>
       <VoqrienMark tone={tone} size={markSize} />
       <span
         className={`font-serif-ed font-medium uppercase leading-none ${wordSize} ${

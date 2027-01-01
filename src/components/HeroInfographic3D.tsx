@@ -63,7 +63,17 @@ export default function HeroInfographic3D({ visible }: HeroInfographic3DProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  const supportsHoverTilt = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  const handleMouseEnter = () => {
+    if (!supportsHoverTilt()) return;
+    setIsHovering(true);
+  };
+
   const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    if (!supportsHoverTilt()) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
     const ny = (e.clientY - rect.top) / rect.height - 0.5;
@@ -82,8 +92,8 @@ export default function HeroInfographic3D({ visible }: HeroInfographic3DProps) {
 
   return (
     <div
-      className="relative flex h-full w-full items-center justify-center p-5 sm:p-7 lg:p-10"
-      onMouseEnter={() => setIsHovering(true)}
+      className="relative flex h-full w-full items-center justify-center px-4 py-8 sm:p-7 lg:p-10"
+      onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       style={{ perspective: '1280px' }}
@@ -125,13 +135,13 @@ export default function HeroInfographic3D({ visible }: HeroInfographic3DProps) {
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             {SOURCE_FILES.map((file, idx) => {
               const lit = activeStage === 0 || (activeStage === 1 && idx === 1);
               return (
                 <div
                   key={file.name}
-                  className={`rounded-[14px] border p-2.5 transition-all duration-500 ${
+                  className={`min-w-0 rounded-[14px] border p-2 transition-all duration-500 sm:p-2.5 ${
                     lit
                       ? 'border-[#9cc49f]/55 bg-[#1b3528]/85 shadow-[0_0_24px_-8px_rgba(156,196,159,0.5)]'
                       : 'border-white/10 bg-white/[0.04]'
@@ -286,7 +296,7 @@ export default function HeroInfographic3D({ visible }: HeroInfographic3DProps) {
           </div>
 
           {/* Interactive 4-Step Pipeline Selector */}
-          <div className="mt-3.5 grid grid-cols-4 gap-1.5">
+          <div className="mt-3.5 grid grid-cols-4 gap-1 sm:gap-1.5">
             {STAGES.map((stage, idx) => {
               const active = idx === activeStage;
               return (
@@ -294,7 +304,7 @@ export default function HeroInfographic3D({ visible }: HeroInfographic3DProps) {
                   key={stage.id}
                   type="button"
                   onClick={() => setActiveStage(idx)}
-                  className={`rounded-[12px] border px-2 py-1.5 text-center transition ${
+                  className={`min-w-0 rounded-[12px] border px-1 py-1.5 text-center transition sm:px-2 ${
                     active
                       ? 'border-[#e29e5a]/55 bg-[#efe5ce]/14 text-[#f5f0e2]'
                       : 'border-white/8 bg-white/[0.03] text-[#cfd7c8]/60 hover:bg-white/[0.08] hover:text-[#f5f0e2]'

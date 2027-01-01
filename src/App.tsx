@@ -7,7 +7,6 @@ import {
   queryDocuments,
   streamQuery,
 } from './api';
-import BenchmarksView from './components/BenchmarksView';
 import CommandPalette from './components/CommandPalette';
 import ReferenceLanding from './components/ReferenceLanding';
 import TopNav, { type AppView } from './components/TopNav';
@@ -350,7 +349,6 @@ export default function App() {
         <main className="animate-view-fade">
           <ReferenceLanding
             onOpenWorkspace={() => handleNavigate('workspace')}
-            onOpenBenchmarks={() => handleNavigate('benchmarks')}
             onOpenPalette={() => setPaletteOpen(true)}
             onSubmitSearch={handleAskFromAnywhere}
             onNavigateSection={(sectionId) => handleNavigate('overview', sectionId)}
@@ -384,12 +382,6 @@ export default function App() {
             onConsumePendingQuestion={() => setPendingQuestion(null)}
             uploadTriggerCounter={uploadTriggerCounter}
           />
-        </main>
-      )}
-
-      {activeView === 'benchmarks' && (
-        <main className="animate-view-fade">
-          <BenchmarksView />
         </main>
       )}
     </div>
