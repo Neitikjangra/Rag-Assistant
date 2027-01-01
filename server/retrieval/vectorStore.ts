@@ -21,7 +21,11 @@ export class VectorStore {
   constructor(embedder: TfidfEmbedder, indexDir: string) {
     this.embedder = embedder;
     this.indexDir = indexDir;
-    fs.mkdirSync(this.indexDir, { recursive: true });
+    try {
+      fs.mkdirSync(this.indexDir, { recursive: true });
+    } catch {
+      // Keep running in memory if index directory is not writable
+    }
   }
 
   public get numChunks(): number {
@@ -57,6 +61,13 @@ export class VectorStore {
     const corpus = this.chunks.map((c) => c.text);
     this.embedder.fit(corpus);
     this.vectors = this.embedder.encode(corpus);
+    return removed;
+  }
+
+  public clear(): number {
+    const removed = this.chunks.length;
+    this.chunks = [];
+    this.vectors = [];
     return removed;
   }
 
@@ -105,7 +116,12 @@ export class VectorStore {
       embedder_state: this.embedder.getState(),
       chunks: this.chunks,
     };
-    fs.writeFileSync(this.storePath, JSON.stringify(payload), 'utf-8');
+    try {
+      fs.mkdirSync(this.indexDir, { recursive: true });
+      fs.writeFileSync(this.storePath, JSON.stringify(payload), 'utf-8');
+    } catch (err) {
+      console.warn('Could not persist vector store to disk; continuing in memory.', err instanceof Error ? err.message : '');
+    }
   }
 
   public load(): boolean {

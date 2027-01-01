@@ -27,6 +27,8 @@ export interface IngestResponse {
   documents: DocumentMetadata[];
   total_chunks_indexed: number;
   embedding_backend: string;
+  skipped_duplicates?: string[];
+  failed_files?: Array<{ filename: string; error: string }>;
 }
 
 export interface DeleteDocumentResponse {
@@ -74,6 +76,7 @@ export interface StreamDoneEvent {
   answer: string;
   citations: Citation[];
   groundedness: GroundednessResult;
+  latency_ms?: number;
 }
 
 export interface ChatMessage {

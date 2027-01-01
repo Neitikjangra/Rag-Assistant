@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { getSettings, type Settings } from './config.ts';
 import { TfidfEmbedder } from './embeddings/embedder.ts';
 import {
@@ -10,7 +8,12 @@ import {
   type SupportedBackendId,
 } from './generation/llm.ts';
 import { chunkPages } from './ingestion/chunking.ts';
-import { checksumBytes, inferDocType, loadDocument } from './ingestion/loaders.ts';
+import {
+  checksumBytes,
+  inferDocType,
+  loadDocument,
+  sanitizeFilename,
+} from './ingestion/loaders.ts';
 import { Reranker } from './retrieval/reranker.ts';
 import { VectorStore } from './retrieval/vectorStore.ts';
 import type {
@@ -90,30 +93,43 @@ export class RagService {
   ): Promise<IngestResponse> {
     const newDocs: DocumentMetadata[] = [];
     const allNewChunks: Chunk[] = [];
+    const skippedDuplicates: string[] = [];
+    const failedFiles: Array<{ filename: string; error: string }> = [];
 
     for (const { filename, buffer } of files) {
-      const safeName = path.basename(filename);
-      const docType = inferDocType(safeName);
-      const checksum = checksumBytes(buffer);
+      const safeName = sanitizeFilename(filename);
+      let docType;
+      try {
+        docType = inferDocType(safeName);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unsupported file type.';
+        failedFiles.push({ filename: safeName, error: message });
+        continue;
+      }
 
-      const uploadPath = path.join(this.settings.uploadDir, safeName);
-      fs.writeFileSync(uploadPath, buffer);
+      const checksum = checksumBytes(buffer);
+      const docId = checksum;
+
+      if (this.documents.has(docId)) {
+        skippedDuplicates.push(safeName);
+        continue;
+      }
 
       let pages;
       try {
         pages = await loadDocument(buffer, safeName, docType);
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new IngestionError(`${safeName}: ${message}`);
-      }
-
-      const docId = checksum;
-      if (this.documents.has(docId)) {
-        console.log(`Skipping re-ingestion of already-indexed file '${safeName}'.`);
+        const message = err instanceof Error ? err.message : 'Failed to parse document.';
+        failedFiles.push({ filename: safeName, error: message });
         continue;
       }
 
       const chunks = chunkPages(pages, docId, safeName, this.settings);
+      if (chunks.length === 0) {
+        failedFiles.push({ filename: safeName, error: 'No indexable text content found.' });
+        continue;
+      }
+
       const metadata: DocumentMetadata = {
         doc_id: docId,
         filename: safeName,
@@ -133,10 +149,16 @@ export class RagService {
       this.vectorStore.save();
     }
 
+    if (newDocs.length === 0 && skippedDuplicates.length === 0 && failedFiles.length > 0) {
+      throw new IngestionError(failedFiles.map((f) => `${f.filename}: ${f.error}`).join(' '));
+    }
+
     return {
       documents: newDocs,
       total_chunks_indexed: allNewChunks.length,
       embedding_backend: this.embedder.name,
+      skipped_duplicates: skippedDuplicates,
+      failed_files: failedFiles,
     };
   }
 
@@ -182,9 +204,9 @@ export class RagService {
     backendOverride?: SupportedBackendId | null,
   ): Promise<QueryResponse> {
     if (docIds && docIds.length > 0) {
-      const unknown = docIds.filter((id) => !this.documents.has(id)).sort();
+      const unknown = docIds.filter((id) => !this.documents.has(id));
       if (unknown.length > 0) {
-        throw new Error(`Unknown doc_ids: ${JSON.stringify(unknown)}`);
+        throw new NotFoundError('One or more selected documents are no longer indexed.');
       }
     }
     if (backendOverride) {
@@ -204,7 +226,7 @@ export class RagService {
 
   public deleteDocument(docId: string): DeleteDocumentResponse {
     if (!this.documents.has(docId)) {
-      throw new NotFoundError(`Not found: '${docId}'`);
+      throw new NotFoundError('Document not found.');
     }
     const removed = this.vectorStore.deleteDocument(docId);
     this.documents.delete(docId);
@@ -213,6 +235,17 @@ export class RagService {
       doc_id: docId,
       deleted: removed > 0,
       remaining_documents: this.documents.size,
+    };
+  }
+
+  public clearAllDocuments(): { cleared_documents: number; cleared_chunks: number } {
+    const clearedDocuments = this.documents.size;
+    const clearedChunks = this.vectorStore.clear();
+    this.documents.clear();
+    this.vectorStore.save();
+    return {
+      cleared_documents: clearedDocuments,
+      cleared_chunks: clearedChunks,
     };
   }
 

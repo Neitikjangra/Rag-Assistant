@@ -17,6 +17,21 @@ export class UnsupportedFileTypeError extends Error {
   }
 }
 
+export function sanitizeFilename(rawName: string): string {
+  const normalized = rawName.replace(/\\/g, '/');
+  const base = path.basename(normalized);
+  const cleaned = base
+    .replace(/[\u0000-\u001f\u007f:*?"<>|]/g, '')
+    .replace(/^\.+/, '')
+    .trim();
+  if (!cleaned) {
+    return 'document.txt';
+  }
+  const ext = path.extname(cleaned).slice(0, 12);
+  const stem = cleaned.slice(0, cleaned.length - ext.length).slice(0, 100);
+  return `${stem || 'document'}${ext}`;
+}
+
 export function inferDocType(filename: string): DocumentType {
   const suffix = path.extname(filename).toLowerCase().replace(/^\./, '');
   const mapping: Record<string, DocumentType> = {
@@ -58,6 +73,9 @@ export function stripMarkdownSyntax(text: string): string {
 }
 
 async function loadPdf(buffer: Buffer, filename: string): Promise<PageText[]> {
+  if (buffer.length < 5 || buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+    throw new Error(`'${filename}' is not a valid PDF document.`);
+  }
   const { text } = await extractText(new Uint8Array(buffer), { mergePages: false });
   const rawPages = Array.isArray(text) ? text : [text];
   const pages: PageText[] = [];
@@ -102,6 +120,9 @@ export async function loadDocument(
   filename: string,
   docType: DocumentType,
 ): Promise<PageText[]> {
+  if (!buffer || buffer.length === 0) {
+    throw new Error(`'${filename}' is empty.`);
+  }
   switch (docType) {
     case 'pdf':
       return loadPdf(buffer, filename);

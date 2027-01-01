@@ -95,10 +95,20 @@ export async function deleteDocument(docId: string): Promise<DeleteDocumentRespo
   return res.json();
 }
 
+export async function clearAllDocuments(): Promise<{
+  cleared_documents: number;
+  cleared_chunks: number;
+}> {
+  const res = await fetch(`${API_URL}/documents`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return res.json();
+}
+
 export async function queryDocuments(
   question: string,
   docIds: string[] | null,
-  llmBackend?: SupportedBackendId | null,
 ): Promise<QueryResponse> {
   const res = await fetch(`${API_URL}/query`, {
     method: 'POST',
@@ -106,7 +116,6 @@ export async function queryDocuments(
     body: JSON.stringify({
       question,
       doc_ids: docIds,
-      llm_backend: llmBackend || undefined,
     }),
   });
   if (!res.ok) throw new Error(await parseError(res));
@@ -124,7 +133,6 @@ export async function streamQuery(
   question: string,
   docIds: string[] | null,
   callbacks: StreamCallbacks,
-  llmBackend?: SupportedBackendId | null,
 ): Promise<void> {
   const res = await fetch(`${API_URL}/query/stream`, {
     method: 'POST',
@@ -132,7 +140,6 @@ export async function streamQuery(
     body: JSON.stringify({
       question,
       doc_ids: docIds,
-      llm_backend: llmBackend || undefined,
     }),
   });
 

@@ -58,7 +58,7 @@ export function getSettings(): Settings {
   const indexDir = path.join(writableRoot, 'app', 'store');
   const uploadDir = path.join(dataDir, 'uploads');
 
-  for (const dir of [dataDir, indexDir, uploadDir]) {
+  for (const dir of [dataDir, indexDir]) {
     try {
       fs.mkdirSync(dir, { recursive: true });
     } catch {
@@ -81,6 +81,11 @@ export function getSettings(): Settings {
   const geminiModelEnv = (process.env.GEMINI_MODEL || '').trim();
   const geminiModel =
     !geminiModelEnv || geminiModelEnv === 'gemini-3.6-flash' ? 'gemini-helium' : geminiModelEnv;
+
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0 && origin !== '*');
 
   return {
     appName: 'RAG Assistant',
@@ -107,6 +112,6 @@ export function getSettings(): Settings {
     llmTemperature: parseFloatEnv('LLM_TEMPERATURE', 0.1),
     llmMaxTokens: parseIntEnv('LLM_MAX_TOKENS', 1000),
     groundednessMinOverlap: parseFloatEnv('GROUNDEDNESS_MIN_OVERLAP', 0.2),
-    allowedOrigins: ['*'],
+    allowedOrigins,
   };
 }
