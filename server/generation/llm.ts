@@ -63,6 +63,7 @@ class GroqLLM implements LLMClient {
         max_completion_tokens: maxTokens || this.maxTokens,
         temperature: this.temperature,
       }),
+      signal: AbortSignal.timeout(6000),
     });
 
     if (!response.ok) {
@@ -96,6 +97,7 @@ class GroqLLM implements LLMClient {
         temperature: this.temperature,
         stream: true,
       }),
+      signal: AbortSignal.timeout(6000),
     });
 
     if (!response.ok || !response.body) {
@@ -191,28 +193,76 @@ export class ExtractiveLLM implements LLMClient {
   private readonly maxSentences = 5;
 
   public async generate(_systemPrompt: string, userPrompt: string): Promise<string> {
-    const match = userPrompt.match(/Context:\n([\s\S]*)\n\nQuestion:/);
-    const context = match ? match[1] : '';
+    const ctxMatch = userPrompt.match(/Context:\n([\s\S]*)\n\nQuestion:/);
+    const qMatch = userPrompt.match(/Question:\s*([\s\S]*?)\n\nAnswer:/);
+    const context = ctxMatch ? ctxMatch[1] : '';
+    const question = (qMatch ? qMatch[1] : '').toLowerCase();
+
     if (!context.trim() || context.includes('(no relevant context found)')) {
       return "I don't have enough information in the ingested documents to answer this question.";
     }
 
-    const sentences = context
-      .split(/(?<=[.!?])\s+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 20);
-    const selected = sentences.slice(0, this.maxSentences);
+    // Parse indexed blocks "[1] (source: file.pdf, page 1)\n<body>" cleanly
+    const blocks = context
+      .split(/\n{2,}(?=\[\d+\]\s*\(source:)/)
+      .map((block) => {
+        const header = block.match(/^\[(\d+)\]\s*\(source:[^)]+\)\s*/);
+        const idx = header ? header[1] : '1';
+        const body = header ? block.slice(header[0].length).trim() : block.trim();
+        return { idx, body };
+      })
+      .filter((b) => b.body.length > 0);
 
-    if (selected.length === 0) {
+    const stopWords = new Set([
+      'the', 'and', 'for', 'with', 'that', 'this', 'from', 'what', 'which', 'are', 'was',
+      'were', 'your', 'across', 'documents', 'document', 'files', 'file', 'about', 'list',
+      'show', 'tell', 'give', 'summarize', 'summary', 'key', 'points', 'main', 'topics',
+      'overview', 'how', 'when', 'where', 'who', 'can', 'does', 'should', 'into',
+    ]);
+    const keywords = Array.from(
+      new Set(
+        question
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 3 && !stopWords.has(w)),
+      ),
+    );
+
+    const candidates: Array<{ text: string; idx: string; score: number; order: number }> = [];
+    let order = 0;
+    for (const block of blocks) {
+      const sentences = block.body
+        .replace(/\s+/g, ' ')
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 18);
+
+      const list = sentences.length > 0 ? sentences : [block.body.replace(/\s+/g, ' ').trim()];
+      for (const s of list) {
+        const lower = s.toLowerCase();
+        let hits = 0;
+        for (const kw of keywords) {
+          if (lower.includes(kw)) hits += 1;
+        }
+        candidates.push({ text: s, idx: block.idx, score: hits, order });
+        order += 1;
+      }
+    }
+
+    if (candidates.length === 0) {
       return "I don't have enough information in the ingested documents to answer this question.";
     }
 
-    return (
-      'Based on the retrieved excerpts: ' +
-      selected.join(' ') +
-      '\n\n(Note: this response was assembled directly from source text by the ' +
-      'offline extractive fallback -- no generative LLM backend is configured.)'
-    );
+    // Rank by keyword hits when query is specific; keep original order for summaries
+    const isSummary = keywords.length === 0 || /summarize|summary|overview|key points/.test(question);
+    const ranked = isSummary
+      ? candidates.slice(0, this.maxSentences)
+      : [...candidates]
+          .sort((a, b) => b.score - a.score || a.order - b.order)
+          .slice(0, this.maxSentences)
+          .sort((a, b) => a.order - b.order);
+
+    const lines = ranked.map((c) => `${c.text} [${c.idx}]`);
+    return lines.join('\n\n');
   }
 
   public async *stream(
@@ -268,4 +318,39 @@ export function getLlmClient(settings: Settings): LLMClient {
   const fallback = new ExtractiveLLM();
   console.log(`Using LLM backend: ${fallback.name} (no API key configured)`);
   return fallback;
+}
+
+export function getFallbackLlmChain(settings: Settings, primary: LLMClient): LLMClient[] {
+  const chain: LLMClient[] = [primary];
+  const seen = new Set<string>([primary.name]);
+
+  if (settings.geminiApiKey) {
+    const name = `gemini:${settings.geminiModel}`;
+    if (!seen.has(name)) {
+      try {
+        chain.push(new GeminiLLM(settings));
+        seen.add(name);
+      } catch {
+        // skip unavailable fallback
+      }
+    }
+  }
+
+  if (settings.groqApiKey) {
+    const name = `groq:${settings.groqModel}`;
+    if (!seen.has(name)) {
+      try {
+        chain.push(new GroqLLM(settings));
+        seen.add(name);
+      } catch {
+        // skip unavailable fallback
+      }
+    }
+  }
+
+  if (!seen.has('extractive-fallback')) {
+    chain.push(new ExtractiveLLM());
+  }
+
+  return chain;
 }

@@ -740,9 +740,14 @@ export default function WorkspaceView({
                               ))}
                             </span>
                           )}
+                          {typeof msg.retrievalLatencyUs === 'number' && (
+                            <span className="font-mono-tab text-[#526255]">
+                              · {msg.retrievalLatencyUs.toLocaleString()} µs retrieval
+                            </span>
+                          )}
                           {typeof msg.latencyMs === 'number' && (
                             <span className="font-mono-tab text-[#526255]">
-                              · {Math.round(msg.latencyMs)} ms
+                              · {msg.latencyMs < 10 ? msg.latencyMs.toFixed(1) : Math.round(msg.latencyMs)} ms total
                             </span>
                           )}
                           {msg.retrievalAttempts && msg.retrievalAttempts > 1 && (

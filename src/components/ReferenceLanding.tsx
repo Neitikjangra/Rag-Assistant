@@ -15,6 +15,7 @@ import meadowMossImg from '../assets/images/rag_semantic_layers_1798827716928.jp
 import glassStonesImg from '../assets/images/rag_citation_prisms_1798827717541.jpg';
 import HeroInfographic3D from './HeroInfographic3D';
 import { BlurHeadline, CountUpValue, useInView } from './MotionPrimitives';
+import { VoqrienLogo, VoqrienMark } from './VoqrienLogo';
 
 interface ReferenceLandingProps {
   onOpenWorkspace: () => void;
@@ -390,7 +391,7 @@ export default function ReferenceLanding({
                 groundedness score.
               </p>
               <div className="font-mono-tab mt-3 flex items-center gap-2 text-[10.5px] text-[#b9cc93]">
-                <span>RAG Assistant</span>
+                <span>VOQRIEN</span>
                 <span>·</span>
                 <span>Citation [1]</span>
               </div>
@@ -463,8 +464,8 @@ export default function ReferenceLanding({
                 </p>
               </div>
               <div className="mt-8 flex flex-wrap items-center gap-2.5 text-[11.5px] text-[#526255]">
-                <span className="rounded-full bg-[#e3ebc9] px-3 py-1 font-semibold text-[#183021]">
-                  RAG Assistant
+                <span className="rounded-full bg-[#e3ebc9] px-3 py-1 font-semibold tracking-[0.08em] text-[#183021]">
+                  VOQRIEN
                 </span>
                 <span>9/9 reference queries hit</span>
               </div>
@@ -842,7 +843,7 @@ export default function ReferenceLanding({
         <div className="mx-auto grid max-w-[1160px] items-center gap-12 lg:grid-cols-[0.82fr_1.18fr]">
           <div>
             <BlurHeadline
-              text="Find what your documents say with RAG Assistant."
+              text="Find what your documents say with VOQRIEN."
               visible={showcaseView.visible}
               staggerMs={70}
               className="font-serif-ed text-[clamp(2.3rem,4.4vw,3.7rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#13241a]"
@@ -1227,7 +1228,7 @@ export default function ReferenceLanding({
           <div className="mx-auto mb-3 mt-1.5 h-4 w-20 rounded-full bg-[#1d2e23]" />
           <div className="sage-hero-canvas overflow-hidden rounded-t-[28px] px-5 pt-6 pb-8 text-left text-[#f8f9ee]">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold">RAG Assistant</span>
+              <VoqrienLogo tone="light" size="sm" />
               <span className="font-mono-tab opacity-80">03</span>
             </div>
             <p className="font-serif-ed mt-6 text-[26px] leading-[1.05]">
@@ -1264,7 +1265,7 @@ export default function ReferenceLanding({
       >
         <div className="mx-auto max-w-[740px]">
           <BlurHeadline
-            text="Experience grounded answers with RAG Assistant."
+            text="Experience grounded answers with VOQRIEN."
             visible={closingView.visible}
             staggerMs={75}
             className="font-serif-ed text-[clamp(2.5rem,5.4vw,4.4rem)] font-normal leading-[1.05] tracking-[-0.025em] text-[#f8f9ee]"
@@ -1370,11 +1371,14 @@ export default function ReferenceLanding({
         </div>
 
         {/* Monumental subtle watermark wordmark (matches frame 00:55–00:56) */}
-        <div className="mx-auto max-w-[1380px] select-none overflow-hidden border-t border-white/10 pt-6">
-          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-            <span className="font-serif-ed text-[clamp(2.8rem,8.5vw,7.4rem)] font-normal leading-[0.85] tracking-[-0.03em] text-[#1d3425]">
-              RAG Assistant
-            </span>
+        <div className="mx-auto max-w-[1380px] select-none overflow-hidden border-t border-white/10 pt-8">
+          <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-end">
+            <div className="flex items-center gap-4 sm:gap-6">
+              <VoqrienMark tone="light" size={62} className="hidden opacity-45 sm:block" />
+              <span className="font-serif-ed text-[clamp(3.1rem,9.5vw,8.2rem)] font-normal uppercase leading-[0.84] tracking-[0.06em] text-[#1d3425]">
+                VOQRIEN
+              </span>
+            </div>
             <span className="font-mono-tab text-[11px] text-[#6d8571]">
               Grounded Document Intelligence
             </span>

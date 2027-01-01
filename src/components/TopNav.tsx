@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Menu, Search, Sparkles, X } from 'lucide-react';
+import { Menu, Search, X } from 'lucide-react';
+import { VoqrienLogo } from './VoqrienLogo';
 
 export type AppView = 'overview' | 'workspace' | 'benchmarks';
 
@@ -56,18 +57,9 @@ export default function TopNav({
             setMenuOpen(false);
             onNavigate('overview');
           }}
-          className="flex shrink-0 items-center gap-2 whitespace-nowrap text-left"
+          className="flex shrink-0 items-center whitespace-nowrap text-left transition-opacity hover:opacity-90"
         >
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full ${
-              useSolidSurface ? 'bg-[#13241a] text-[#f4f6df]' : 'bg-[#efe5ce]/18 text-[#efe5ce]'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-          </span>
-          <span className="font-serif-ed text-[19px] font-normal tracking-[-0.01em]">
-            RAG Assistant
-          </span>
+          <VoqrienLogo tone={useSolidSurface ? 'dark' : 'light'} size="md" />
         </button>
 
         {/* Center: Clean Single-Line Nav Links */}

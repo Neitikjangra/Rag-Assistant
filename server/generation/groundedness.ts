@@ -11,6 +11,7 @@ function tokenize(text: string): Set<string> {
 
 function sentenceSplit(text: string): string[] {
   return text
+    .replace(/\[\d+\]/g, ' ')
     .trim()
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())

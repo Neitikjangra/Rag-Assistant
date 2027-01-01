@@ -85,6 +85,7 @@ export interface QueryResponse {
   embedding_backend: string;
   llm_backend: string;
   latency_ms: number;
+  retrieval_latency_us?: number;
 }
 
 export interface HealthResponse {

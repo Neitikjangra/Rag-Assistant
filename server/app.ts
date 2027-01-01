@@ -12,12 +12,13 @@ import {
 import { checkGroundedness } from './generation/groundedness.ts';
 import {
   buildUserPrompt,
+  getFallbackLlmChain,
   SUPPORTED_BACKENDS,
   type SupportedBackendId,
   SYSTEM_PROMPT,
 } from './generation/llm.ts';
 import { UnsupportedFileTypeError } from './ingestion/loaders.ts';
-import { rewriteQuery } from './retrieval/queryRewrite.ts';
+import { heuristicRewrite } from './retrieval/queryRewrite.ts';
 import { getDisplayScore, type QueryRequest } from './schemas.ts';
 import { IngestionError, NotFoundError, RagService } from './service.ts';
 import { makeSnippet } from './utils.ts';
@@ -326,9 +327,10 @@ export function createApiApp() {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
-    const startedAt = Date.now();
+    const startedAt = process.hrtime.bigint();
 
     try {
       const backendOverride: SupportedBackendId | null =
@@ -337,14 +339,29 @@ export function createApiApp() {
           : null;
       const activeLlm = service.resolveLlm(backendOverride);
 
-      const rewritten = await rewriteQuery(question, activeLlm);
+      // Fast local rewrite + retrieval + rerank measured in microseconds
+      const retrieveStart = process.hrtime.bigint();
+      const rewritten = heuristicRewrite(question);
       const retrieved = service.vectorStore.search(rewritten, topK, docIds);
       const reranked = service.reranker.rerank(
         rewritten,
         retrieved,
         service.settings.rerankTopK,
       );
+      const retrievalLatencyUs = Math.max(
+        1,
+        Math.round(Number(process.hrtime.bigint() - retrieveStart) / 1000),
+      );
 
+      const citations = reranked.map((rc) => ({
+        chunk_id: rc.chunk.chunk_id,
+        filename: rc.chunk.filename,
+        page_number: rc.chunk.page_number,
+        snippet: makeSnippet(rc.chunk.text),
+        score: Math.round(getDisplayScore(rc) * 10000) / 10000,
+      }));
+
+      // Emit meta + citations immediately (sub-millisecond) so Evidence panel fills right away
       if (!clientClosed) {
         res.write(
           formatSse('meta', {
@@ -352,6 +369,8 @@ export function createApiApp() {
             num_context_chunks: reranked.length,
             embedding_backend: service.embedder.name,
             llm_backend: activeLlm.name,
+            citations,
+            retrieval_latency_us: retrievalLatencyUs,
           }),
         );
       }
@@ -362,11 +381,34 @@ export function createApiApp() {
       });
       const prompt = buildUserPrompt(question, contextBlocks);
 
+      const fallbackChain = getFallbackLlmChain(service.settings, activeLlm);
       const fullParts: string[] = [];
-      for await (const token of activeLlm.stream(SYSTEM_PROMPT, prompt)) {
+
+      for (const candidate of fallbackChain) {
         if (clientClosed) break;
-        fullParts.push(token);
-        res.write(formatSse('token', { text: token }));
+        const candidateParts: string[] = [];
+        try {
+          for await (const token of candidate.stream(SYSTEM_PROMPT, prompt)) {
+            if (clientClosed) break;
+            if (!token) continue;
+            candidateParts.push(token);
+            res.write(formatSse('token', { text: token }));
+          }
+          if (candidateParts.length > 0) {
+            fullParts.push(...candidateParts);
+            break;
+          }
+        } catch (err) {
+          // If tokens were already emitted mid-stream, stop gracefully rather than duplicating text
+          if (candidateParts.length > 0) {
+            fullParts.push(...candidateParts);
+            break;
+          }
+          console.warn(
+            `Stream backend ${candidate.name} unavailable, falling back:`,
+            err instanceof Error ? err.message.slice(0, 140) : 'unknown error',
+          );
+        }
       }
 
       if (clientClosed) {
@@ -380,13 +422,7 @@ export function createApiApp() {
         reranked.map((rc) => rc.chunk.text),
         service.settings,
       );
-      const citations = reranked.map((rc) => ({
-        chunk_id: rc.chunk.chunk_id,
-        filename: rc.chunk.filename,
-        page_number: rc.chunk.page_number,
-        snippet: makeSnippet(rc.chunk.text),
-        score: Math.round(getDisplayScore(rc) * 10000) / 10000,
-      }));
+      const totalLatencyMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 10) / 10;
 
       res.write(
         formatSse('done', {
@@ -397,7 +433,8 @@ export function createApiApp() {
             score: groundedness.score,
             unsupported_sentences: groundedness.unsupported_sentences,
           },
-          latency_ms: Date.now() - startedAt,
+          latency_ms: totalLatencyMs,
+          retrieval_latency_us: retrievalLatencyUs,
         }),
       );
       res.end();

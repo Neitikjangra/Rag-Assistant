@@ -63,6 +63,7 @@ export interface QueryResponse {
   embedding_backend: string;
   llm_backend: string;
   latency_ms: number;
+  retrieval_latency_us?: number;
 }
 
 export interface StreamMetaEvent {
@@ -70,6 +71,8 @@ export interface StreamMetaEvent {
   num_context_chunks: number;
   embedding_backend: string;
   llm_backend: string;
+  citations?: Citation[];
+  retrieval_latency_us?: number;
 }
 
 export interface StreamDoneEvent {
@@ -77,6 +80,7 @@ export interface StreamDoneEvent {
   citations: Citation[];
   groundedness: GroundednessResult;
   latency_ms?: number;
+  retrieval_latency_us?: number;
 }
 
 export interface ChatMessage {
@@ -91,6 +95,7 @@ export interface ChatMessage {
   citations?: Citation[];
   retrievalAttempts?: number;
   latencyMs?: number;
+  retrievalLatencyUs?: number;
   isStreaming?: boolean;
   error?: string;
 }

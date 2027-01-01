@@ -221,6 +221,7 @@ export default function App() {
       try {
         if (streamEnabled) {
           let streamedText = '';
+          let settled = false;
           const startedAt = performance.now();
           await streamQuery(trimmed, scope, {
             onMeta: (meta) => {
@@ -231,6 +232,8 @@ export default function App() {
                         ...m,
                         rewrittenQuestion: meta.rewritten_question,
                         numContextChunks: meta.num_context_chunks,
+                        citations: meta.citations ?? m.citations,
+                        retrievalLatencyUs: meta.retrieval_latency_us ?? m.retrievalLatencyUs,
                       }
                     : m,
                 ),
@@ -245,6 +248,7 @@ export default function App() {
               );
             },
             onDone: (done) => {
+              settled = true;
               const latencyMs =
                 typeof done.latency_ms === 'number'
                   ? done.latency_ms
@@ -258,6 +262,7 @@ export default function App() {
                         citations: done.citations,
                         groundedness: done.groundedness,
                         latencyMs,
+                        retrievalLatencyUs: done.retrieval_latency_us ?? m.retrievalLatencyUs,
                         isStreaming: false,
                       }
                     : m,
@@ -265,6 +270,7 @@ export default function App() {
               );
             },
             onError: (detail) => {
+              settled = true;
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === assistantMsgId
@@ -274,6 +280,20 @@ export default function App() {
               );
             },
           });
+
+          if (!settled) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      content: m.content || streamedText,
+                      isStreaming: false,
+                    }
+                  : m,
+              ),
+            );
+          }
         } else {
           const resp = await queryDocuments(trimmed, scope);
           setMessages((prev) =>
@@ -287,6 +307,7 @@ export default function App() {
                     groundedness: resp.groundedness,
                     retrievalAttempts: resp.retrieval_attempts,
                     latencyMs: resp.latency_ms,
+                    retrievalLatencyUs: resp.retrieval_latency_us,
                     isStreaming: false,
                   }
                 : m,

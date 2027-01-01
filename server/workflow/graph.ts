@@ -1,7 +1,12 @@
 import type { Settings } from '../config.ts';
 import { checkGroundedness } from '../generation/groundedness.ts';
-import { buildUserPrompt, type LLMClient, SYSTEM_PROMPT } from '../generation/llm.ts';
-import { rewriteQuery } from '../retrieval/queryRewrite.ts';
+import {
+  buildUserPrompt,
+  getFallbackLlmChain,
+  type LLMClient,
+  SYSTEM_PROMPT,
+} from '../generation/llm.ts';
+import { heuristicRewrite, rewriteQuery } from '../retrieval/queryRewrite.ts';
 import type { Reranker } from '../retrieval/reranker.ts';
 import type { VectorStore } from '../retrieval/vectorStore.ts';
 import {
@@ -36,7 +41,9 @@ export class RagWorkflow {
       return;
     }
     const priorFailed = state.retrieval_attempts > 0;
-    const rewritten = await rewriteQuery(state.original_question, this.llm, priorFailed);
+    const rewritten = priorFailed
+      ? await rewriteQuery(state.original_question, this.llm, true)
+      : heuristicRewrite(state.original_question);
     state.rewritten_question = rewritten;
     state.trace.push({
       node: 'rewrite_query',
@@ -74,11 +81,30 @@ export class RagWorkflow {
       return `[${i + 1}] (source: ${rc.chunk.filename}${pageSuffix})\n${rc.chunk.text}`;
     });
     const prompt = buildUserPrompt(state.original_question, contextBlocks);
-    const answer = await this.llm.generate(SYSTEM_PROMPT, prompt);
+    const chain = getFallbackLlmChain(this.settings, this.llm);
+    let answer = '';
+    let usedBackend = this.llm.name;
+
+    for (const candidate of chain) {
+      try {
+        const result = (await candidate.generate(SYSTEM_PROMPT, prompt)).trim();
+        if (result) {
+          answer = result;
+          usedBackend = candidate.name;
+          break;
+        }
+      } catch (err) {
+        console.warn(
+          `LLM backend ${candidate.name} unavailable, falling back:`,
+          err instanceof Error ? err.message.slice(0, 140) : 'unknown error',
+        );
+      }
+    }
+
     state.answer = answer;
     state.trace.push({
       node: 'generate',
-      llm_backend: this.llm.name,
+      llm_backend: usedBackend,
       answer_len: answer.length,
     });
   }
@@ -122,10 +148,16 @@ export class RagWorkflow {
       trace: [],
     };
 
+    let retrievalLatencyUs = 0;
     while (true) {
       await this.nodeRewriteQuery(state);
+      const retrieveStart = process.hrtime.bigint();
       this.nodeRetrieve(state);
       this.nodeRerank(state);
+      retrievalLatencyUs += Math.max(
+        1,
+        Math.round(Number(process.hrtime.bigint() - retrieveStart) / 1000),
+      );
       await this.nodeGenerate(state);
       this.nodeCheckGroundedness(state);
 
@@ -163,6 +195,7 @@ export class RagWorkflow {
       embedding_backend: this.vectorStore.embedder.name,
       llm_backend: this.llm.name,
       latency_ms: latencyMs,
+      retrieval_latency_us: retrievalLatencyUs,
     };
   }
 }
